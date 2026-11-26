@@ -164,7 +164,8 @@ def main(argv):
     by_map = {}
     for line in open(a.route):
         w = line.split()
-        if len(w) == 4 and w[0].isdigit():
+        # 0 0 0 is a script's 'stay where he is', not a place
+        if len(w) == 4 and w[0].isdigit() and w[1:] != ['0', '0', '0']:
             by_map.setdefault(int(w[0]), []).append(tuple(int(v) / 4096 for v in w[1:]))
     rows = ['map\tps2\tstatus\tpoints\tnone\twithin\tp95\tmax\tverdict']
     for m in sorted(by_map):

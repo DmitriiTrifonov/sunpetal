@@ -38,7 +38,12 @@ def main(argv):
     many = []
     if os.path.exists(extra):
         with open(extra, 'rb') as f:
-            many = tomllib.load(f).get('area', [])
+            ex = tomllib.load(f)
+        many = ex.get('area', [])
+        # areas taken off by hand (`[[off]]`: file, reason), as a check found them (У4.7: the PS2 floor against the DS one)
+        off = {o['file'] for o in ex.get('off', [])}
+        many = [m for m in many if m['file'] not in off]
+        areas = [a for a in areas if a['file'] not in off]
     areas = [a for a in areas if a['file'] not in {m['file'] for m in many}]
     for m in many:
         # several PS2 models for one DS area: each its own file, all bound to the one DS model

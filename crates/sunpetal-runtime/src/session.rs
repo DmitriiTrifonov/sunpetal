@@ -939,17 +939,38 @@ impl Session {
     /// Takes the door `door` (an event `Ann_yy` whose script changes the map): the hero to its place, A, and
     /// the wait for the map.
     fn take_door(&mut self, door: &Door) -> Result<(), String> {
+        // a door with a range of story steps (`low..high`) opens only inside it: the step is put there for the door and back after
+        let (e, before) = (&door.event, self.value(0));
+        let out_of_range = e.high > 0 && before.is_some_and(|v| v < e.low || v > e.high);
+        if out_of_range {
+            self.set_value(0, e.low.max(e.value_min))?;
+        }
+        let taken = self.take_door_as_is(door);
+        if let (true, Some(v)) = (out_of_range, before) {
+            self.set_value(0, v)?;
+        }
+        taken
+    }
+
+    fn take_door_as_is(&mut self, door: &Door) -> Result<(), String> {
         if !self.teleport(door.event.pos) {
             return Err("no hero to move".into());
         }
         self.run(20)?;
-        for i in 0..600 {
+        for i in 0..1200 {
             if self.map() == Some(door.target) {
                 self.run(240)?;
                 return Ok(());
             }
+            // a door the game opens by A, or one it opens when the hero steps on it (a step each way from its place)
+            // the hero is held at the door's place while the key is down: some doors stand past the edge of the DS floor (A09_15),
+            // where he would fall out of the event's reach
             if i % 120 == 30 {
-                self.press("A", 9)?;
+                let key = ["A", "UP", "DOWN", "LEFT", "RIGHT"][(i / 120) % 5];
+                for _ in 0..9 {
+                    self.teleport(door.event.pos);
+                    self.press(key, 1)?;
+                }
             } else {
                 self.run(1)?;
             }

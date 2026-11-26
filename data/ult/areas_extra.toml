@@ -1,5 +1,6 @@
 # DS areas that several PS2 models stand for together (by hand; tools/ult/build_areas.py reads it after areas.toml
 # and it wins). shift: PS2 model -> DS model space.
+# [[off]]: areas taken off by hand, with the reason (they stay the DS's).
 #
 # The parking lot was tried on 2026-11-12 and is off: where the DS has the lot, the PS2 world has a garden
 # (docs/ULTIMATE-IMPORT.md, "парковка"; artifacts/ult/u52_parking_*). Kept as the pattern of an entry:
@@ -12,3 +13,11 @@
 #   { ps2 = "c5e8223bd5", shift = [0.0, 0.0, 0.0] },  # the hut
 #   { ps2 = "85f5dcbc80", shift = [0.0, 0.0, 0.0] },  # the road
 # ]
+
+[[off]]
+file = "Model/Area/A30/A30_00.nsbmd.z"
+reason = "У4.7 (2026-11-26): the stairs. The DS flights are at other heights than the PS2 ones (live: the hero at y 6.2 where the PS2 floors are 12.2 and 18.4; 52 % of the live points within 0.3); from the game's camera above the flight the PS2 upper floor covers the whole picture (artifacts/ult/u47/m30_ds_vs_ps2.png)"
+
+[[off]]
+file = "Model/Area/A78/A78_00.nsbmd.z"
+reason = "У4.7 (2026-11-26): the floor agrees where the hero walks (16 of 17 live points within 0.3, the worst 0.32), but at the end by the hotel (z -114..-118, a place the game's events put the hero) the PS2 model ends: the frame shows the sky under the road (artifacts/ult/u47/m78_ds_vs_ps2.png)"
