@@ -32,6 +32,8 @@ struct Follow {
     /// the camera at a fixed point (`camera.md` §11), while the area in use is of mode 0 or 1: the point and the camera's `Current`
     point: Option<usize>,
     at_point: Option<sunpetal_data::ps2::camera::PointCam>,
+    /// the last view built (eye, PS2 units over ten; angles): held while the hero is in no area (the game's mode −2)
+    view: Option<([f64; 3], [f32; 3])>,
     /// the area the hero is in now, the path in use and whether it is walked backwards
     area: Option<usize>,
     path: usize,
@@ -146,6 +148,7 @@ pub fn follow_ps2_path(root: &str, scene: &str, record: usize, path: Option<usiz
         areas,
         point: None,
         at_point: None,
+        view: None,
         area: None,
         path: first,
         reverse: false,
@@ -184,11 +187,26 @@ pub fn camera_areas_on() -> Option<Vec<bool>> {
 
 /// One frame of the follow: the area and path, `T`, the eye and the view for the hero at `s` (export units).
 fn follow_frame(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) {
-    use std::f32::consts::PI;
     apply_pending(f);
+    if build_view(f, p, s) {
+        f.view = Some((p.eye, p.angles));
+    } else if let Some((eye, angles)) = f.view {
+        (p.eye, p.angles) = (eye, angles);
+    }
+}
+
+/// Builds this frame's view into `p`; false if there is none to build (the camera then holds the last one).
+fn build_view(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) -> bool {
+    use std::f32::consts::PI;
     use sunpetal_data::ps2::camera::{point_frame, select_area, CamYaw, PointCam, DELAY_RATE};
     if !f.fixed {
         let now = select_area(&f.areas, s, f.area);
+        // `camera.md` §8.3: (a) the area in use while the hero is in it, (b) the record's other areas in order (`select_area`),
+        // (c) the areas of the other Scene3D slots — which records the game holds there is not known yet (Y-67), none here,
+        // (d) none: mode −2, the camera is left as it is (once a view was built; before it, the start path)
+        if now.is_none() && f.view.is_some() {
+            return false;
+        }
         if let Some(i) = now {
             let a = &f.areas[i];
             let paths = f.cam.as_ref().map_or(&[][..], |c| &c.paths[..]);
@@ -210,8 +228,8 @@ fn follow_frame(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) {
                 }
                 f.point = Some(i);
             }
+            f.area = now;
         }
-        f.area = now;
     }
     if let Some(i) = f.point {
         let a = &f.areas[i];
@@ -224,12 +242,12 @@ fn follow_frame(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) {
         // the game's turn (`glLookAt2`'s pitch, yaw, roll) is ours as (pitch, π − yaw, −roll): the convention the paths use
         p.angles = [c.rot[0], PI - c.rot[1], -c.rot[2]];
         f.yaw = Some(CamYaw::new(c.rot[1]));
-        return;
+        return true;
     }
-    let Some(cam) = f.cam.as_ref() else { return };
+    let Some(cam) = f.cam.as_ref() else { return false };
     let path = &cam.paths[f.path];
-    let Some(t) = path.follow_t(s, cam.scale, f.reverse) else { return };
-    let Some(pos) = path.position(t, cam.scale) else { return };
+    let Some(t) = path.follow_t(s, cam.scale, f.reverse) else { return false };
+    let Some(pos) = path.position(t, cam.scale) else { return false };
     let w = f.switch as f32 / 360.0;
     f.switch = f.switch.saturating_sub(1);
     let eye = [0, 1, 2].map(|i| pos[i] * (1.0 - w) + f.old_eye[i] * w);
@@ -260,6 +278,7 @@ fn follow_frame(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) {
     let held = cy.yaw;
     // ours is the game's yaw turned: π - yaw (the same view)
     p.angles = [pitch, PI - held, 0.0];
+    true
 }
 
 /// The pitch and yaw (radians) that turn a PS2 camera at `eye` to `target` (the same units): the view's own convention,
@@ -399,6 +418,47 @@ mod tests {
         let n = d.iter().map(|v| v * v).sum::<f64>().sqrt();
         let dot: f64 = (0..3).map(|j| -(m[3 * j + 2] as f64) / 4096.0 * d[j] / n).sum();
         assert!(dot > 0.999, "{dot}");
+    }
+
+    #[test]
+    fn out_of_every_area_the_camera_holds_its_last_view() {
+        use sunpetal_data::ps2::export::{CamArea, CamPoint};
+        // one area of mode 0 (stand at the point, look at the hero): a rectangle on (z, x) from 0 to 10
+        let area = CamArea { index: 0, mode: 0, shape: 3, plane: 1, path_dir: 0, fields: vec![0.0, 0.0, 10.0, 10.0], enabled: true, delay: false };
+        let mut f = Follow {
+            cam: None,
+            points: vec![CamPoint { pos: [0.0, 50.0, -40.0], rot: [0.0; 3] }],
+            areas: vec![area],
+            point: None,
+            at_point: None,
+            view: None,
+            area: None,
+            path: 0,
+            reverse: false,
+            yaw: None,
+            delay: true,
+            switch: 0,
+            old_eye: [0.0; 3],
+            eye: [0.0; 3],
+            fixed: false,
+        };
+        let mut p = Ps2 { eye: [0.0; 3], angles: [0.0; 3], shift: [0.0; 3], transpose: false };
+        // no area and no view yet: nothing is built
+        follow_frame(&mut f, &mut p, [50.0, 0.0, 50.0]);
+        assert_eq!((p.eye, f.view), ([0.0; 3], None));
+        follow_frame(&mut f, &mut p, [5.0, 0.0, 5.0]);
+        let inside = (p.eye, p.angles);
+        assert_eq!(inside.0, [0.0, 5.0, -4.0]);
+        // out of the area (mode −2): the same view however the hero moves, though a look at him would turn
+        for at in [[30.0, 0.0, 5.0], [-30.0, 0.0, 20.0]] {
+            let mut q = Ps2 { eye: [0.0; 3], angles: [0.0; 3], shift: [0.0; 3], transpose: false };
+            follow_frame(&mut f, &mut q, at);
+            assert_eq!((q.eye, q.angles), inside);
+        }
+        // back in: the look follows again
+        let mut q = p;
+        follow_frame(&mut f, &mut q, [9.0, 0.0, 1.0]);
+        assert_ne!(q.angles, inside.1);
     }
 
     #[test]
