@@ -526,6 +526,8 @@ mod tests {
         // Y-56e: R04's upper flight (room 5) is floors 3..5 by #9/#10, the lower (room 6) floor 2 by #24; all four kinds
         assert!(stairs_zones("R04", 6, 4).is_empty() && stairs_zones("R04", 5, 2).is_empty());
         assert!(!stairs_zones("R04", 6, 2).is_empty() && stairs_zones("R04", 5, 4).iter().any(|z| z.0 == "event"));
+        // Y-64: the rides write the stairwell only; R05's and R07's event zones by the floor (live 76/76, 78/78)
+        assert!(stairs_zones("R05", 3, 4).iter().any(|z| z.0 == "event") && stairs_zones("R07", 3, 4).iter().any(|z| z.0 == "event"));
     }
 
     #[test]
