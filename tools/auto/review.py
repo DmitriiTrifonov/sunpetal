@@ -11,7 +11,7 @@ items.json: {"title": "...", "items": [{"id": "k110-1", "card": "K-110", "questi
 Пунктов не больше 10. Необязательно в пункте: "good": [id...] и "bad": [id...] — какие варианты значат «принято»
 и «баг» (по умолчанию good: yes/ok/new, bad: no/bug/old; skip — в следующий пакет; прочее — решает агент). Варианты по умолчанию: да / нет / пропустить. Путь картинки — от PACK_DIR или абсолютный.
 Необязательно: "setup": [команда...] у пакета (общие шаги, показаны сверху) и "howto": {"cmd": "команда", "steps": ["шаг", ...]}
-у пункта — как дойти до места проверки в игре; у команд кнопка «Скопировать».
+у пункта — как дойти до места проверки в игре; "done": true у пункта — разобран, уходит в свёрнутый блок «Закрыто» внизу и не считается в «Отвечено»; у команд кнопка «Скопировать».
 Страница одна, без внешних ссылок. Без `serve` (file://) ответы копятся в браузере, кнопка «Скачать answers.json».
 
 У каждого пункта поле «Комментарий (необязательно)»: сохраняется через ~600 мс после ввода и по уходу из поля
@@ -47,6 +47,7 @@ figcaption{font-size:.85rem;color:var(--mut);text-align:center}
 .cmd button{font:inherit;font-size:.8rem;padding:6px 10px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer}
 .cmt{display:block;margin-top:10px;font-size:.85rem;color:var(--mut)}
 .cmt textarea{display:block;width:100%;min-height:3.2em;margin-top:4px;font:inherit;font-size:.95rem;padding:6px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);resize:vertical}
+.closed{margin:18px 0;color:var(--mut)}.closed summary{cursor:pointer;font-weight:600}.closed .item{opacity:.7}
 .bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--bd)}
 @media(max-width:600px){main{padding:12px 16px}}
 """
@@ -105,7 +106,7 @@ def build(pack):
     doc = load(pack)
     img_dir = os.path.join(pack, 'img')
     os.makedirs(img_dir, exist_ok=True)
-    parts = []
+    parts, closed = [], []
     for n, it in enumerate(doc['items']):
         figs = []
         for k, im in enumerate(it.get('images', [])):
@@ -119,7 +120,7 @@ def build(pack):
         note = f"<p class=\"note\">{html.escape(it['note'])}</p>" if it.get('note') else ''
         cmt = (f"<label class=\"cmt\">Комментарий (необязательно)"
                f"<textarea data-item=\"{html.escape(it['id'])}\" rows=\"2\"></textarea></label>")
-        parts.append(
+        (closed if it.get('done') else parts).append(
             f"<section class=\"item\"><div class=\"card\">{n + 1}. {html.escape(it.get('card', ''))}</div>"
             f"<h2>{html.escape(it['question'])}</h2>{note}{howto_block(it.get('howto'))}<div class=\"imgs\">{''.join(figs)}</div><div class=\"opts\">{opts}</div>{cmt}</section>")
     title = html.escape(doc.get('title', 'Пакет на проверку'))
@@ -127,8 +128,9 @@ def build(pack):
              if doc.get('setup') else '')
     page = (f"<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"<title>{title}</title><style>{CSS}</style></head><body><main><h1>{title}</h1>{setup}{''.join(parts)}"
+            f"{f'<details class=\"closed\"><summary>Закрыто ({len(closed)})</summary>{chr(10).join(closed)}</details>' if closed else ''}"
             f"<div class=\"bar\">Отвечено: <b id=\"count\"></b> <button id=\"dl\">Скачать answers.json</button></div></main>"
-            f"<script>{JS.replace('%ITEMS%', json.dumps([i['id'] for i in doc['items']]))}</script></body></html>")
+            f"<script>{JS.replace('%ITEMS%', json.dumps([i['id'] for i in doc['items'] if not i.get('done')]))}</script></body></html>")
     with open(os.path.join(pack, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(page)
     return os.path.join(pack, 'index.html')
