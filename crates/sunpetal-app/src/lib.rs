@@ -1615,6 +1615,17 @@ fn stop_machine(shared: &Shared) {
 
 /// The settings read and put over by the options, the machine started, the app made (no window yet). `scripted`:
 /// no sound, no pads, the settings never saved.
+/// The pictures' pack of a folder of PS2 models (`…/models` → `…/pack`, as `tools/ult/build_areas.py` lays them out), when
+/// it is there and not among `packs` already.
+fn ult_pictures(models: &std::path::Path, packs: &[PathBuf]) -> Option<PathBuf> {
+    if !models.is_dir() {
+        return None;
+    }
+    let pack = models.parent()?.join("pack");
+    let same = |p: &PathBuf| p == &pack || p.canonicalize().ok().zip(pack.canonicalize().ok()).is_some_and(|(a, b)| a == b);
+    (pack.is_dir() && !packs.iter().any(same)).then_some(pack)
+}
+
 fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream>) {
     // K-247: the native modules are the app's default (parity with ARM 19 scenes × 30 000 frames, 0 differences);
     // SUNPETAL_NATIVE=0 takes the game back to its ARM code
@@ -1742,6 +1753,24 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
         match std::env::join_paths(all) {
             Ok(j) => cfg.texture_pack = Some(PathBuf::from(j)),
             Err(e) => eprintln!("SUNPETAL_EXTRA_PACK: {}", e),
+        }
+    }
+    // K-249: SUNPETAL_ULT_MODELS alone gave the PS2 maps without their pictures (they are in the pack beside the models'
+    // folder, `tools/ult/build_areas.py`: `…/models` and `…/pack`): that pack is laid over the others by itself
+    if let Some(models) = std::env::var_os("SUNPETAL_ULT_MODELS").filter(|v| !v.is_empty()).map(PathBuf::from) {
+        let packs: Vec<PathBuf> = cfg.texture_pack.iter().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();
+        match ult_pictures(&models, &packs) {
+            Some(pack) => {
+                eprintln!("PS2 models' pictures: {}", pack.display());
+                let all: Vec<PathBuf> = packs.into_iter().chain(std::iter::once(pack)).collect();
+                if let Ok(j) = std::env::join_paths(all) {
+                    cfg.texture_pack = Some(PathBuf::from(j));
+                }
+            }
+            None if models.is_dir() && models.parent().is_none_or(|d| !d.join("pack").is_dir()) && std::env::var_os("SUNPETAL_EXTRA_PACK").is_none() => {
+                eprintln!("SUNPETAL_ULT_MODELS {}: no `pack` folder beside it, the PS2 models go without pictures (SUNPETAL_EXTRA_PACK names them)", models.display())
+            }
+            None => {}
         }
     }
     // the PS2 models: the data files' `MODL` parts (the texture pack and the data file), and `SUNPETAL_ULT_MODELS` (K-241)
@@ -2300,6 +2329,27 @@ mod hold_tests {
         }
         assert_eq!(h, None);
         assert_eq!(next_hold(None, true, true), None);
+    }
+}
+
+#[cfg(test)]
+mod ult_pictures_tests {
+    use super::ult_pictures;
+
+    #[test]
+    fn the_pack_beside_the_models_is_added_once() {
+        let root = std::env::temp_dir().join(format!("sunpetal-ultpics-{}", std::process::id()));
+        let (models, pack) = (root.join("models"), root.join("pack"));
+        std::fs::create_dir_all(&models).unwrap();
+        // no pack beside: nothing
+        assert_eq!(ult_pictures(&models, &[]), None);
+        std::fs::create_dir_all(&pack).unwrap();
+        assert_eq!(ult_pictures(&models, &[]), Some(pack.clone()));
+        // named already (SUNPETAL_EXTRA_PACK): not twice
+        assert_eq!(ult_pictures(&models, std::slice::from_ref(&pack)), None);
+        // a data file is not a folder of models
+        assert_eq!(ult_pictures(&root.join("x.data"), &[]), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
 
