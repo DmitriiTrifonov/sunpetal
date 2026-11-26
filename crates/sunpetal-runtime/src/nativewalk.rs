@@ -27,6 +27,8 @@ struct Walk {
     inside: Vec<usize>,
     /// the stairs' floor the zones were last set for (map A30)
     floor: Option<u32>,
+    /// the lighthouse's spiral turn the zones were last set for (maps A82, A63; 0 is the grounds)
+    turn: Option<u32>,
 }
 static WALK: Mutex<Option<Walk>> = Mutex::new(None);
 
@@ -83,7 +85,8 @@ pub fn enable(root: &str, scene: &str, area: usize) -> Result<(), String> {
     sunpetal_data::ps2::walk::apply_initial_zones(&mut area, &zones, scene, index);
     // the room's init event sets the run modes on entering it
     apply_run_sets(&run_sets(Some(&format!("{}#{}", scene, index)), None), &format!("{} {}", scene, index));
-    *WALK.lock().unwrap() = Some(Walk { area, room: (scene.to_string(), index), last: None, written: None, walker: Walker::default(), inside: Vec::new(), floor: None });
+    *WALK.lock().unwrap() =
+        Some(Walk { area, room: (scene.to_string(), index), last: None, written: None, walker: Walker::default(), inside: Vec::new(), floor: None, turn: None });
     Ok(())
 }
 
@@ -249,6 +252,106 @@ fn follow_floor(w: &mut Walk, map: Option<i32>, y: i32) {
     eprintln!("ps2room: stairs floor {} in {} {}: {} switches", floor, w.room.0, w.room.1, t.len());
 }
 
+/// The lighthouse (`sunpetal-ee` Y-62, F-279): on PS2 the spiral is one room (R11 #5) with `var 0x6002[0]` = turn 1..13; on DS the
+/// spiral is map A82 with the real height and the tower's bottom is A63 (the state after #34, turn 0 here).
+pub const LIGHTHOUSE_MAP: i32 = 82;
+pub const LIGHTHOUSE_GROUNDS_MAP: i32 = 63;
+const LIGHTHOUSE_ROOM: (&str, usize) = ("R11", 5);
+
+/// One turn of the spiral (`data/ult/lighthouse_turn.tsv`, `tools/ult/lighthouse.py`): the DS height to go up and down from it, its zones.
+struct Turn {
+    up: Option<f64>,
+    down: Option<f64>,
+    zones: Vec<(&'static str, usize, bool)>,
+}
+
+fn turns() -> &'static [Turn] {
+    static T: std::sync::OnceLock<Vec<Turn>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        static F: &str = include_str!("../../../data/ult/lighthouse_turn.tsv");
+        let mut v: Vec<Turn> = Vec::new();
+        for l in F.lines().skip(1) {
+            let c: Vec<&str> = l.split('\t').collect();
+            let (Some(t), Some(z)) = (c.first().and_then(|t| t.parse::<usize>().ok()), c.get(4).and_then(|z| z.parse().ok())) else { continue };
+            while v.len() <= t {
+                v.push(Turn { up: None, down: None, zones: Vec::new() });
+            }
+            v[t].up = c[1].parse().ok();
+            v[t].down = c[2].parse().ok();
+            v[t].zones.push((c[3], z, c[5] == "1"));
+        }
+        v
+    })
+}
+
+/// The spiral's turn at the DS height `y`: from `was` by the hysteresis (up at ~75 % of a ramp, down at ~55 %), or, coming in,
+/// by the middles between them (F-279: 1 + the number of ramp boundaries below).
+pub fn lighthouse_turn(was: Option<u32>, y: f64) -> u32 {
+    let t = turns();
+    match was.filter(|&w| w >= 1) {
+        Some(mut w) => {
+            while t.get(w as usize).and_then(|x| x.up).is_some_and(|u| y > u) {
+                w += 1;
+            }
+            while t.get(w as usize).and_then(|x| x.down).is_some_and(|d| y < d) {
+                w -= 1;
+            }
+            w
+        }
+        None => 1 + (1..t.len().saturating_sub(1)).filter(|&i| matches!((t[i].up, t[i + 1].down), (Some(u), Some(d)) if y > (u + d) / 2.0)).count() as u32,
+    }
+}
+
+/// The zones of the spiral's room on a turn (0: the grounds): (kind, zone, on). Camera zones are in the table but not followed yet.
+fn lighthouse_zones(turn: u32) -> &'static [(&'static str, usize, bool)] {
+    turns().get(turn as usize).map_or(&[], |t| &t.zones)
+}
+
+/// What the event of one step of the spiral writes (`data/ult/lighthouse_step.tsv`, `sunpetal-ee` Y-62 live probe): (kind, zone, on).
+/// Going down also turns the upper zones off and turn 1 is not the same up and down, so a step is not the next turn's state.
+fn lighthouse_step(from: u32, to: u32) -> Vec<(&'static str, usize, bool)> {
+    static T: &str = include_str!("../../../data/ult/lighthouse_step.tsv");
+    T.lines()
+        .skip(1)
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split('\t').collect();
+            (c.len() == 6 && c[0].parse() == Ok(from) && c[1].parse() == Ok(to)).then(|| Some((c[3], c[4].parse().ok()?, c[5] == "1")))?
+        })
+        .collect()
+}
+
+/// The switches from the turn `was` (None: coming in) to `turn`: coming in, the turn's state; else the events of each step on the way.
+fn lighthouse_switches(was: Option<u32>, turn: u32) -> Vec<(&'static str, usize, bool)> {
+    let Some(mut at) = was else { return lighthouse_zones(turn).to_vec() };
+    let mut v = Vec::new();
+    while at != turn {
+        let next = if turn > at { at + 1 } else { at - 1 };
+        v.extend(lighthouse_step(at, next));
+        at = next;
+    }
+    v
+}
+
+/// On the lighthouse's maps, the zones of R11 #5 follow the turn (set again when it changes; the top's #39/#40 stay to the event zones).
+fn follow_turn(w: &mut Walk, map: Option<i32>, y: i32) {
+    let turn = match map {
+        _ if (w.room.0.as_str(), w.room.1) != LIGHTHOUSE_ROOM => None,
+        Some(LIGHTHOUSE_MAP) => Some(lighthouse_turn(w.turn, y as f64 / 4096.0)),
+        Some(LIGHTHOUSE_GROUNDS_MAP) => Some(0),
+        _ => None,
+    };
+    if turn == w.turn {
+        return;
+    }
+    let was = std::mem::replace(&mut w.turn, turn);
+    let Some(turn) = turn else { return };
+    let t = lighthouse_switches(was, turn);
+    for &(kind, z, on) in &t {
+        switch(&mut w.area, kind, z, on);
+    }
+    eprintln!("ps2room: lighthouse turn {:?} -> {} in {} {}: {} switches", was, turn, w.room.0, w.room.1, t.len());
+}
+
 /// The hero at `p` (x, z, export units) facing `face`: the automatic event zones walked into this frame fire their switches.
 fn fire_events(w: &mut Walk, p: [f32; 2], face: f32) {
     let now = auto_events(&w.area, p, face);
@@ -372,7 +475,9 @@ pub fn frame(keys: u32) -> u32 {
         let at = w.last.unwrap_or(from);
         let face = w.walker.face;
         fire_events(w, [at[0], at[2]], face);
-        follow_floor(w, session::hero_map(), session::hero_pos().map_or(pos[1], |p| p[1]));
+        let y = session::hero_pos().map_or(pos[1], |p| p[1]);
+        follow_floor(w, session::hero_map(), y);
+        follow_turn(w, session::hero_map(), y);
     }
     keys & !(RIGHT | LEFT | UP | DOWN)
 }
@@ -414,6 +519,31 @@ mod tests {
         // Y-56e: R04's upper flight (room 5) is floors 3..5 by #9/#10, the lower (room 6) floor 2 by #24; all four kinds
         assert!(stairs_zones("R04", 6, 4).is_empty() && stairs_zones("R04", 5, 2).is_empty());
         assert!(!stairs_zones("R04", 6, 2).is_empty() && stairs_zones("R04", 5, 4).iter().any(|z| z.0 == "event"));
+    }
+
+    #[test]
+    fn the_lighthouse_turn_goes_by_the_height_with_a_hysteresis() {
+        // F-279: the CHANGEMAP targets at 0 (A11_from_toudai) and 37.4 (C11_09_00) are turns 1 and 13
+        assert_eq!((lighthouse_turn(None, 0.0), lighthouse_turn(None, 37.4)), (1, 13));
+        // coming in by the middles (2.065, 4.77): 3.2 and 6.6 are the landings of turns 2 and 3
+        assert_eq!((lighthouse_turn(None, 3.2), lighthouse_turn(None, 6.6)), (2, 3));
+        // turn 1 goes up only past 2.38, turn 2 down only below 1.75
+        assert_eq!((lighthouse_turn(Some(1), 2.2), lighthouse_turn(Some(1), 2.4)), (1, 2));
+        assert_eq!((lighthouse_turn(Some(2), 1.9), lighthouse_turn(Some(2), 1.7)), (2, 1));
+        // a fall through several ramps at once goes down all of them
+        assert_eq!(lighthouse_turn(Some(13), 0.0), 1);
+        // the zones: turn 1 has the walls 11..16 on, 1..10 off; turn 13 turns the top's event zones 3..5 on, the grounds off
+        let z = |t, k, n| lighthouse_zones(t).iter().find(|x| (x.0, x.1) == (k, n)).map(|x| x.2);
+        assert_eq!((z(1, "hit", 11), z(1, "hit", 1)), (Some(true), Some(false)));
+        assert_eq!((z(13, "event", 3), z(12, "event", 3), z(0, "event", 3)), (Some(true), None, Some(false)));
+        assert_eq!(z(0, "hit", 1), Some(true));
+        // a step is its event's writes (Y-62 live): #36 13->12 turns the upper walls off, which turn 12's state does not name
+        let down = lighthouse_switches(Some(13), 12);
+        assert!(down.contains(&("hit", 79, false)) && lighthouse_zones(12).iter().all(|x| (x.0, x.1) != ("hit", 79)));
+        // coming in is the turn's state; the whole way down from the top ends at the grounds by #34
+        assert_eq!(lighthouse_switches(None, 5).len(), lighthouse_zones(5).len());
+        assert!(lighthouse_switches(Some(13), 0).ends_with(&lighthouse_step(1, 0)) && !lighthouse_step(1, 0).is_empty());
+        assert!(lighthouse_step(0, 1).contains(&("event", 6, true)));
     }
 
     #[test]
