@@ -475,6 +475,9 @@ pub fn boot(cfg: Config) -> Result<(), String> {
         crate::nativecam::install();
         note("free camera hook");
     }
+    // the PS2 walk's motion hook (inert while the walk is off)
+    #[cfg(feature = "debug-tools")]
+    crate::nativewalk::install();
     if crate::nativeinput::wanted() {
         crate::nativeinput::install();
         note("native input: key sampler");

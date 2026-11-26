@@ -238,6 +238,11 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             s.press(w.first().ok_or("press KEYS [FRAMES]")?, number(w.get(1), "FRAMES", Some(9))?)?;
             done(json!({}))
         }
+        "hold" => {
+            // hold KEYS: keep them down for `calls`/`callstrace` (which run frames themselves); `hold -` lets go
+            s.hold(w.first().ok_or("hold KEYS|-")?)?;
+            done(json!({}))
+        }
         "tap" => {
             s.tap(number(w.first(), "X", None)?, number(w.get(1), "Y", None)?, number(w.get(2), "FRAMES", Some(9))?)?;
             done(json!({}))
@@ -656,6 +661,7 @@ fn run(a: Args) -> Result<(), String> {
         }
         s.run(a.frame_delay)?;
     }
+    let mut map_at = None;
     if let Some(map) = a.map {
         let pos = match &a.map_at {
             Some(t) => {
@@ -666,10 +672,17 @@ fn run(a: Args) -> Result<(), String> {
         };
         s.change_map(map, pos)?;
         s.run(a.frame_delay.max(300))?;
+        map_at = a.map_at.is_some().then_some((map, pos));
     }
     let mut stop = None;
     if a.autoplay {
         stop = Some(s.autoplay(&Autoplay { max_lines: a.max_lines, delay: a.frame_delay, out: a.out.clone(), screens: a.screens_dir.clone() })?);
+        // the scene played on puts the hero at its own start (the old map's place, so he falls): --map-at once more. The map
+        // itself cannot move after the play (a stalled scene takes no CHANGEMAP), so --map stays before it
+        if let Some((_, pos)) = map_at.filter(|(m, _)| s.map() == Some(*m)) {
+            s.teleport(pos);
+            s.run(a.frame_delay.max(30))?;
+        }
     }
     if let Some(p) = &a.shot {
         s.shot(p)?;

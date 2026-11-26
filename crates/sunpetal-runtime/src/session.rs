@@ -255,6 +255,12 @@ impl Session {
         r
     }
 
+    /// Keeps `names` held for the commands that run frames themselves (`calls`, `callstrace`); `-` lets go.
+    pub fn hold(&mut self, names: &str) -> Result<(), String> {
+        self.keys = buttons(names)?;
+        Ok(())
+    }
+
     /// Holds the stylus at (x, y) of the lower screen for `frames` frames, then lifts it.
     pub fn tap(&mut self, x: i32, y: i32, frames: u64) -> Result<(), String> {
         if !(0..256).contains(&x) || !(0..192).contains(&y) {
@@ -409,19 +415,27 @@ impl Session {
     }
 
     /// Every entry of ARM9 into one of `keys` in the next `n` frames, in order, with the registers at the entry (K-189);
-    /// A is pressed two frames in twenty, as the dialogue checks do.
+    /// A is pressed two frames in twenty, as the dialogue checks do, unless keys are held (`hold`).
     pub fn calls_trace(&mut self, n: u64, keys: &std::collections::HashSet<u32>) -> Result<Vec<debug::Call>, String> {
+        // keys held by `hold` stay down the whole time, without the A taps
+        let held = self.keys;
         let a = buttons("A")?;
         let mut out = Vec::new();
         for i in 0..n {
-            self.keys = if i % 20 < 2 { a } else { 0 };
+            self.keys = if held != 0 {
+                held
+            } else if i % 20 < 2 {
+                a
+            } else {
+                0
+            };
             debug::log_calls(4_000_000);
             let r = self.run(1);
             out.extend(debug::take_calls().into_iter().filter(|c| c.cpu == 9 && keys.contains(&c.key)));
             debug::log_calls(0);
             r?;
         }
-        self.keys = 0;
+        self.keys = held;
         Ok(out)
     }
 }
@@ -1325,6 +1339,13 @@ pub fn hero_angle() -> Option<u32> {
 pub fn hero_set_angle(a: u32) -> bool {
     let Some(h) = hero() else { return false };
     debug::poke(h + 0x4C, &a.to_le_bytes())
+}
+
+/// Clears the hero's current motion (`hero+0x160`, what `0x02028BC0` sets): his routine then does not stop a walk clip the
+/// PS2 walk keeps playing (`0x02029DEC`: a motion set and no d-pad ask for the stand); the clip itself is left as it is.
+pub fn hero_forget_motion() -> bool {
+    let Some(h) = hero() else { return false };
+    debug::poke(h + 0x160, &0u32.to_le_bytes())
 }
 
 /// Puts the hero at `pos`; false if there is no hero.

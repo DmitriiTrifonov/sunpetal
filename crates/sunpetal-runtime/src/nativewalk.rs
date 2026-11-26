@@ -1,6 +1,9 @@
 //! The PS2 walk on the DS hero, first hook (K-236): the d-pad no longer reaches the game; each frame the hero's place
 //! (in the game's memory) goes by `sunpetal_data::ps2::walk` on the PS2 scene's walls and floor, relative to the camera.
-//! A prototype: the hero slides without the walk animation, the face turns by the game's rule. `walk ps2 SCENE AREA` / `walk off`.
+//! The face turns by the game's rule; the walk motion is the game's own, asked for as its hero routine asks (`motion_after`).
+//! `walk ps2 SCENE AREA` / `walk off`.
+use crate::abi::Cpu;
+use crate::services::mem_read32;
 use crate::{nativecam, session};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -440,6 +443,52 @@ pub fn active() -> bool {
     WALK.lock().unwrap().is_some()
 }
 
+/// The hero's routine (Thumb), run every second frame: it asks for the motion while the d-pad moves the hero.
+const HERO_TICK: u32 = 0x0202_9A55;
+/// The game's motion call `(hero, 1, motion, 1)`: motion 1 is the walk (and the run, which is the same clip faster), 0 stands.
+const SET_MOTION: u32 = 0x0202_8BC1;
+/// Where the hero routine's own motion call returns (`0x02029C6A`), for the call made in its place.
+const SET_MOTION_RET: u32 = 0x0202_9C6B;
+/// The hero, as the camera hook reads it (`0x0206B460` → record → hero).
+const WORLD: u32 = 0x0206_B460;
+/// The walk wants the walk clip (the hero moves); STOP: it has just stopped, the stand is to be asked for once.
+static WANT: AtomicBool = AtomicBool::new(false);
+static STOP: AtomicBool = AtomicBool::new(false);
+
+/// After the hero routine: with the d-pad taken from the game, it never asks for the walk clip, so the walk asks in its place, as
+/// the game does every second frame while walking (live trace, C02_01: `(hero,1,1,1)` from `0x02029C6A`). Its stand branch,
+/// which would restart the clip, is kept off by `hero_forget_motion` before the frame. On stopping the walk asks for the stand
+/// once (`(hero,1,0,1)`, as the game does from `0x02029DFE`): the game's own branch does not come, its walk never began.
+unsafe extern "C" fn motion_after(c: *mut Cpu) {
+    let walk = WANT.load(Relaxed);
+    if !(walk || STOP.load(Relaxed)) || !active() {
+        return;
+    }
+    let world = mem_read32(c, WORLD);
+    let hero = if world != 0 { mem_read32(c, world) } else { 0 };
+    if hero == 0 {
+        return;
+    }
+    let keep = (*c).r;
+    let pc = (*c).pc;
+    (*c).r[0] = hero;
+    (*c).r[1] = 1;
+    (*c).r[2] = walk as u32;
+    (*c).r[3] = 1;
+    (*c).r[14] = SET_MOTION_RET;
+    crate::call(&mut *c, SET_MOTION);
+    (*c).r = keep;
+    (*c).pc = pc;
+    if !walk {
+        STOP.store(false, Relaxed);
+    }
+}
+
+/// Hooks the hero routine for the walk motion (debug builds: the walk is a REPL tool).
+pub fn install() {
+    crate::machine(|m| m.after_fn(9, HERO_TICK, motion_after));
+}
+
 /// The keys the game gets: the d-pad is ours while the walk is on. Moves the hero for this frame's d-pad.
 pub fn frame(keys: u32) -> u32 {
     let mut g = WALK.lock().unwrap();
@@ -459,6 +508,14 @@ pub fn frame(keys: u32) -> u32 {
         // the game's state machine: the first frame of a walk and of a big turn stand, a turn holds the walk speed
         let fast = FAST_LET.load(Relaxed) && RUN_MODE.load(Relaxed) && fast_run_allowed(&w.area, from);
         let used = w.walker.frame_fast(stick, fast);
+        // the clip: the walk while the d-pad is held (a standing first frame or turn keeps the walk, as the game's does)
+        let moving = stick != (0, 0);
+        if WANT.swap(moving, Relaxed) && !moving {
+            STOP.store(true, Relaxed);
+        }
+        if moving {
+            session::hero_forget_motion();
+        }
         let to = match used {
             0 => from,
             1 => walk_frame(&w.area, from, stick, nativecam::yaw(), Speeds { walk: 0.25, run: 0.25 }),
