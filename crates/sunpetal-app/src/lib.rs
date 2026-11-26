@@ -23,6 +23,7 @@ mod dial;
 mod effects;
 mod emu;
 mod fonts;
+mod gcpad;
 mod gfx;
 mod layout;
 mod layout_file;
@@ -278,6 +279,8 @@ struct App {
     kb: u32,
     pad: u32,
     pads: Option<gilrs::Gilrs>,
+    /// Pads the system keeps from gilrs (Switch Pro on macOS), read through GameController (K-246).
+    gc_pads: Option<gcpad::GcPads>,
     /// `SUNPETAL_PAD_LOG=1`: every pad event is printed with what it was taken for.
     pad_log: bool,
     /// The right stick (x, y; up is positive), the virtual stylus it moves, and whether the stick's click holds it down.
@@ -612,23 +615,42 @@ impl App {
 
     /// The pad's events since the last frame: the buttons (the game's, or the menus'), the sticks.
     fn poll_pads(&mut self) {
-        let Some(g) = &mut self.pads else { return };
         let mut events = Vec::new();
-        while let Some(ev) = g.next_event() {
-            if self.pad_log {
-                let name = g.connected_gamepad(ev.id).map(|p| p.name().to_string()).unwrap_or_default();
-                eprintln!("pad {} [{}]: {:?}", usize::from(ev.id), name, ev.event);
+        if let Some(gc) = &mut self.gc_pads {
+            for ev in gc.poll() {
+                if self.pad_log {
+                    eprintln!("pad GameController: {:?}", ev);
+                }
+                events.push(ev);
             }
-            events.push(ev.event);
+        }
+        let gc_names = self.gc_pads.as_ref().map(|g| g.names.clone()).unwrap_or_default();
+        if let Some(g) = &mut self.pads {
+            while let Some(ev) = g.next_event() {
+                let pad = g.connected_gamepad(ev.id);
+                let (name, os) = pad.map(|p| (p.name().to_string(), p.os_name().to_string())).unwrap_or_default();
+                // GameController reads this pad: taking it here too would press twice
+                let taken = gc_names.iter().any(|n| !n.is_empty() && *n == os);
+                if self.pad_log {
+                    eprintln!("pad {} [{}]{}: {:?}", usize::from(ev.id), name, if taken { " (GameController)" } else { "" }, ev.event);
+                }
+                use gilrs::EventType::*;
+                match ev.event {
+                    _ if taken => {}
+                    ButtonPressed(b, _) => events.push(gcpad::Ev::Press(b)),
+                    ButtonReleased(b, _) => events.push(gcpad::Ev::Release(b)),
+                    AxisChanged(a, v, _) => events.push(gcpad::Ev::Axis(a, v)),
+                    Disconnected => events.push(gcpad::Ev::Lost),
+                    _ => {}
+                }
+            }
         }
         for ev in events {
-            use gilrs::EventType::*;
             match ev {
-                ButtonPressed(b, _) => self.pad_press(b),
-                ButtonReleased(b, _) => self.pad_release(b),
-                AxisChanged(a, v, _) => self.pad_axis(a, v),
-                Disconnected => self.pad_lost(),
-                _ => {}
+                gcpad::Ev::Press(b) => self.pad_press(b),
+                gcpad::Ev::Release(b) => self.pad_release(b),
+                gcpad::Ev::Axis(a, v) => self.pad_axis(a, v),
+                gcpad::Ev::Lost => self.pad_lost(),
             }
         }
         // time passes: a held direction repeats in the menu, the stylus follows the stick
@@ -693,7 +715,8 @@ impl App {
                     let scene = if self.title_left { None } else { scene };
                     start::start_to_game(
                         scene.as_deref(),
-                        start_to_game(self.prompt.is_some() || self.prompt_off < PROMPT_HOLD, self.title_seen, self.title_menu) || (self.on_title && !self.title_left),
+                        start_to_game(self.prompt.is_some() || self.prompt_off < PROMPT_HOLD, self.title_seen || self.title_left, self.title_menu)
+                            || (self.on_title && !self.title_left),
                     )
                 },
                 game_menu_up: self.auto_lower && self.puzzle_hold == 0 && !self.dial_scene,
@@ -1791,6 +1814,7 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
         kb: 0,
         pad: 0,
         pads: if scripted { None } else { gilrs::Gilrs::new().map_err(|e| eprintln!("no pads: {}", e)).ok() },
+        gc_pads: if scripted || cfg!(not(any(target_os = "macos", target_os = "ios"))) { None } else { Some(gcpad::GcPads::default()) },
         pad_log: std::env::var_os("SUNPETAL_PAD_LOG").is_some_and(|v| v != "0"),
         rstick: (0.0, 0.0),
         stylus: pad::Stylus::default(),
@@ -1822,7 +1846,9 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
         scroll: 0.0,
         prompt: None,
         title_menu: false,
-        title_seen: false,
+        // `--goto` plays past the logos and the title by itself: the title is behind, START is the app's (K-246:
+        // with --goto C02_01 START went to the game for good, the short menu never opened)
+        title_seen: o.goto.is_some(),
         title_left: false,
         on_title: false,
         wide_now: 0,
