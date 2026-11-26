@@ -10,6 +10,8 @@ items.json: {"title": "...", "items": [{"id": "k110-1", "card": "K-110", "questi
   "options": [{"id": "yes", "label": "Да"}, ...], "images": [{"path": "a.png", "caption": "DS"}, ...]}]}
 Пунктов не больше 10. Необязательно в пункте: "good": [id...] и "bad": [id...] — какие варианты значат «принято»
 и «баг» (по умолчанию good: yes/ok/new, bad: no/bug/old; skip — в следующий пакет; прочее — решает агент). Варианты по умолчанию: да / нет / пропустить. Путь картинки — от PACK_DIR или абсолютный.
+Необязательно: "setup": [команда...] у пакета (общие шаги, показаны сверху) и "howto": {"cmd": "команда", "steps": ["шаг", ...]}
+у пункта — как дойти до места проверки в игре; у команд кнопка «Скопировать».
 Страница одна, без внешних ссылок. Без `serve` (file://) ответы копятся в браузере, кнопка «Скачать answers.json».
 """
 import html
@@ -34,6 +36,10 @@ main{max-width:980px;margin:0 auto;padding:16px}h1{font-size:1.3rem}
 figcaption{font-size:.85rem;color:var(--mut);text-align:center}
 .opts{display:flex;flex-wrap:wrap;gap:8px}.opts button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
 .opts button.on{border-color:var(--sel);outline:2px solid var(--sel)}
+.howto{border-left:3px solid var(--sel);padding:4px 10px;margin:8px 0}.howto b{font-size:.9rem}
+.howto ol{margin:4px 0 0 18px;padding:0}.cmd{display:flex;gap:6px;align-items:flex-start;margin:6px 0}
+.cmd pre{flex:1;margin:0;padding:8px;background:var(--bg);border:1px solid var(--bd);border-radius:6px;white-space:pre-wrap;word-break:break-all;font-size:.82rem}
+.cmd button{font:inherit;font-size:.8rem;padding:6px 10px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer}
 .bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--bd)}
 @media(max-width:600px){main{padding:12px 16px}}
 """
@@ -48,6 +54,9 @@ function save(id,v){ans[id]=v;try{localStorage.setItem('review:'+document.title,
 function paint(){document.querySelectorAll('.opts button').forEach(b=>b.classList.toggle('on',ans[b.dataset.item]===b.dataset.opt));
  const n=Object.keys(ans).length;document.getElementById('count').textContent=n+' из '+items.length}
 document.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>save(b.dataset.item,b.dataset.opt));
+document.querySelectorAll('.cmd button').forEach(b=>b.onclick=()=>{const t=b.previousElementSibling.textContent;
+ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent='Скопировано';setTimeout(()=>b.textContent='Скопировать',1200)})
+ .catch(()=>{const r=document.createRange();r.selectNodeContents(b.previousElementSibling);getSelection().removeAllRanges();getSelection().addRange(r)})});
 document.getElementById('dl').onclick=()=>{const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(ans,null,1)],{type:'application/json'}));a.download='answers.json';a.click()};
 paint();
@@ -64,6 +73,19 @@ def load(pack):
     if len(set(ids)) != len(ids):
         raise SystemExit('review: id пунктов повторяются')
     return doc
+
+
+def cmd_block(c):
+    return f"<div class=\"cmd\"><pre>{html.escape(c)}</pre><button type=\"button\">Скопировать</button></div>"
+
+
+def howto_block(h):
+    """Как дойти до места: команда запуска и шаги в игре."""
+    if not h:
+        return ''
+    steps = ''.join(f"<li>{html.escape(x)}</li>" for x in h.get('steps', []))
+    return (f"<div class=\"howto\"><b>Как дойти</b>{cmd_block(h['cmd']) if h.get('cmd') else ''}"
+            f"{f'<ol>{steps}</ol>' if steps else ''}</div>")
 
 
 def build(pack):
@@ -84,10 +106,12 @@ def build(pack):
         note = f"<p class=\"note\">{html.escape(it['note'])}</p>" if it.get('note') else ''
         parts.append(
             f"<section class=\"item\"><div class=\"card\">{n + 1}. {html.escape(it.get('card', ''))}</div>"
-            f"<h2>{html.escape(it['question'])}</h2>{note}<div class=\"imgs\">{''.join(figs)}</div><div class=\"opts\">{opts}</div></section>")
+            f"<h2>{html.escape(it['question'])}</h2>{note}{howto_block(it.get('howto'))}<div class=\"imgs\">{''.join(figs)}</div><div class=\"opts\">{opts}</div></section>")
     title = html.escape(doc.get('title', 'Пакет на проверку'))
+    setup = (f"<div class=\"howto\"><b>Сначала один раз в терминале</b>{''.join(cmd_block(c) for c in doc['setup'])}</div>"
+             if doc.get('setup') else '')
     page = (f"<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            f"<title>{title}</title><style>{CSS}</style></head><body><main><h1>{title}</h1>{''.join(parts)}"
+            f"<title>{title}</title><style>{CSS}</style></head><body><main><h1>{title}</h1>{setup}{''.join(parts)}"
             f"<div class=\"bar\">Отвечено: <b id=\"count\"></b> <button id=\"dl\">Скачать answers.json</button></div></main>"
             f"<script>{JS.replace('%ITEMS%', json.dumps([i['id'] for i in doc['items']]))}</script></body></html>")
     with open(os.path.join(pack, 'index.html'), 'w', encoding='utf-8') as f:
