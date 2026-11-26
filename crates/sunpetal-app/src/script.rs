@@ -266,7 +266,7 @@ fn command(app: &mut App, words: &[&str]) -> Result<String, String> {
             let text = app.shared.dialogue_text.lock().unwrap().as_ref().map_or("null".to_string(), |t| format!("{:?}", t.0));
             let (w, h) = app.gfx.as_ref().map_or((0.0, 0.0), |g| g.window_size());
             Ok(format!(
-                "\"vblank\":{},\"layout\":{:?},\"lower\":{},\"window\":[{},{}],\"dialogue\":{},\"idle\":{},\"crisp\":{},\"scene\":{}",
+                "\"vblank\":{},\"layout\":{:?},\"lower\":{},\"window\":[{},{}],\"dialogue\":{},\"idle\":{},\"crisp\":{},\"scene\":{},\"stats\":{:?}",
                 app.shared.vblank.load(Ordering::Relaxed),
                 app.layout().name,
                 app.auto_lower || app.hold.is_some(),
@@ -275,7 +275,9 @@ fn command(app: &mut App, words: &[&str]) -> Result<String, String> {
                 text,
                 app.shared.idle.load(Ordering::Relaxed),
                 app.shared.crisp_text.load(Ordering::Relaxed),
-                app.shared.scene.lock().unwrap().as_ref().map_or("null".to_string(), |v| format!("{:?}", v))
+                app.shared.scene.lock().unwrap().as_ref().map_or("null".to_string(), |v| format!("{:?}", v)),
+                // the speed figures of the last second (the overlay's first lines)
+                app.shared.status.lock().unwrap().lines().take(2).collect::<Vec<_>>().join(" | ")
             ))
         }
         other => Err(format!("no command {:?}", other)),
