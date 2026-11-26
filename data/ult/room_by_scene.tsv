@@ -192,3 +192,36 @@ A19	C18_edo	evn	19		R19	8	глава C18 -> R19 (scenario.toml), единств�
 A19	C18_rock	evn	19		R19	8	глава C18 -> R19 (scenario.toml), единственная комната с моделью A19	high		
 A19	C18_sue	evn	19		R19	8	глава C18 -> R19 (scenario.toml), единственная комната с моделью A19	high		
 A19	C19_01	evn	19				глава C19 без PS2-сценария	unknown		
+A28	A02_09	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	A02_09A	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	A02_10	changemap			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_06	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_07	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_08	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_09	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_10	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_11	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_14	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_16	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_17	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_18	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_19	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_20	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_21	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_23	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_NEW01	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A28	C02_NEW03	evn			R02	6	Y-65: глава C02 -> R02; ps2_rooms без R02, единственная комната R02 с моделью also 19e4ca4599	high		
+A29	A11_15	evn			R11	9	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also f8875a3a59	high		
+A29	A11_16	changemap			R11	9	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also f8875a3a59	high		
+A29	C11_16	evn			R11	9	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also f8875a3a59	high		
+A62	C12_01	changemap			R12	0	Y-65: глава C12 -> R12; ps2_rooms без R12, единственная комната R12 с моделью also 2c1bcff252	high		
+A62	C12_03	changemap			R12	0	Y-65: глава C12 -> R12; ps2_rooms без R12, единственная комната R12 с моделью also 2c1bcff252	high		
+A62	C12_09	changemap			R12	0	Y-65: глава C12 -> R12; ps2_rooms без R12, единственная комната R12 с моделью also 2c1bcff252	high		
+A62	C12_09A	changemap			R12	0	Y-65: глава C12 -> R12; ps2_rooms без R12, единственная комната R12 с моделью also 2c1bcff252	high		
+A62	A14_22	changemap			R15	17	Y-65: глава C14 -> R15; ps2_rooms без R15, единственная комната R15 с моделью also 2c1bcff252	high		
+A70	C00_13	changemap			OP	11	Y-65: глава C00 -> OP; ps2_rooms без OP, единственная комната OP с моделью also 9b9b060134	high		
+A70	C00_13A	changemap			OP	11	Y-65: глава C00 -> OP; ps2_rooms без OP, единственная комната OP с моделью also 9b9b060134	high		
+A79	A11_21	changemap			R11	7	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also 5d16680de0	high		
+A79	C11_10	evn			R11	7	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also 5d16680de0	high		
+A79	C11_12	evn			R11	7	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also 5d16680de0	high		
+A79	C11_16	changemap			R11	7	Y-65: глава C11 -> R11; ps2_rooms без R11, единственная комната R11 с моделью also 5d16680de0	high		

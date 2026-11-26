@@ -373,6 +373,33 @@ pub fn room_by_scene(map: u32, ds_scene: &str) -> Option<(String, usize)> {
     })
 }
 
+/// The DS chapter of a scene, `C12_05` and `A12_03` both `C12` (an area's own scenes go with the chapter's).
+fn chapter_of(ds_scene: &str) -> Option<String> {
+    let n = ds_scene.get(1..3).filter(|n| n.bytes().all(|b| b.is_ascii_digit()))?;
+    matches!(ds_scene.as_bytes().first(), Some(b'C' | b'A')).then(|| format!("C{}", n))
+}
+
+/// The room of a scene that `room_by_scene` does not list, by the listed scenes of the same map and chapter, if they all name one
+/// (`sunpetal-ee` Y-65: a map shown in a chapter by a room that holds its model as `also`, e.g. A62 in C12 → R12#0).
+pub fn room_by_chapter(map: u32, ds_scene: &str) -> Option<(String, usize)> {
+    static T: &str = include_str!("../../../../data/ult/room_by_scene.tsv");
+    let area = format!("A{:02}", map);
+    let chapter = chapter_of(ds_scene)?;
+    let mut found: Option<(String, usize)> = None;
+    for l in T.lines().skip(1) {
+        let x: Vec<&str> = l.split('\t').collect();
+        if x.first() != Some(&area.as_str()) || x.get(1).and_then(|s| chapter_of(s)).as_deref() != Some(chapter.as_str()) {
+            continue;
+        }
+        let r = (x.get(5)?.to_string(), x.get(6)?.parse().ok()?);
+        match &found {
+            Some(f) if *f != r => return None,
+            _ => found = Some(r),
+        }
+    }
+    found
+}
+
 /// The PS2 -> DS shift of a DS map's world (`data/ult/areas.toml`, the `shift` its PS2 model was aligned by: DS = PS2 + shift,
 /// DS world units), `None` for a map not aligned. A46 is (16; −18,6; −13), most maps are at 0.
 pub fn area_shift(map: u32) -> Option<[f64; 3]> {
@@ -394,9 +421,10 @@ pub fn area_shift(map: u32) -> Option<[f64; 3]> {
 
 impl MapRow {
     /// The room of this area for the DS scene `ds_scene` (`C13_12`): the scene's own room on a list map (`room_by_scene`), else the
+    /// one room the listed scenes of its chapter on this map name (`room_by_chapter`), else the
     /// candidate of that scene's chapter (`ps2_chapter`), else the primary one (`Y-38`'s rule).
     pub fn room_for(&self, ds_scene: Option<&str>) -> Option<(String, usize)> {
-        if let Some(r) = ds_scene.and_then(|s| room_by_scene(self.map, s)) {
+        if let Some(r) = ds_scene.and_then(|s| room_by_scene(self.map, s).or_else(|| room_by_chapter(self.map, s))) {
             return Some(r);
         }
         let chapter = ds_scene.and_then(|s| s.get(..3)).and_then(ps2_chapter);
@@ -551,6 +579,10 @@ mod tests {
         assert_eq!(m[0].room_for(Some("C09_02")), Some(("R08".into(), 4)));
         // a list map: the table's room of the scene, whatever the row's candidates
         assert_eq!(m[1].room_for(Some("C08_02")), Some(("R10".into(), 5)));
+        // Y-65: the lighthouse A62 is R12#0 in chapter 12 and R15#17 in 14, also for a scene the table does not list
+        assert_eq!(room_by_chapter(62, "C12_05"), Some(("R12".into(), 0)));
+        assert_eq!((room_by_scene(62, "C12_05"), room_by_chapter(62, "A14_07")), (None, Some(("R15".into(), 17))));
+        assert_eq!(room_by_chapter(62, "C11_01"), None);
         assert_eq!(room_by_scene(19, "C19_01"), None);
         assert!(room_by_scene(20, "C08_02").is_none());
     }
