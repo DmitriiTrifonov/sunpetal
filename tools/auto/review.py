@@ -13,6 +13,11 @@ items.json: {"title": "...", "items": [{"id": "k110-1", "card": "K-110", "questi
 Необязательно: "setup": [команда...] у пакета (общие шаги, показаны сверху) и "howto": {"cmd": "команда", "steps": ["шаг", ...]}
 у пункта — как дойти до места проверки в игре; у команд кнопка «Скопировать».
 Страница одна, без внешних ссылок. Без `serve` (file://) ответы копятся в браузере, кнопка «Скачать answers.json».
+
+У каждого пункта поле «Комментарий (необязательно)»: сохраняется через ~600 мс после ввода и по уходу из поля
+(на сервер и в localStorage). answers.json: ответ — `"id": "yes"`, комментарий — отдельный ключ `"id#note": "текст"`
+(старые answers.json читаются как раньше). POST /answer: {id, answer} или {id, note}; пустой note удаляет ключ.
+apply печатает комментарий под пунктом и кладёт его в поле 'comment' действия.
 """
 import html
 import http.server
@@ -40,6 +45,8 @@ figcaption{font-size:.85rem;color:var(--mut);text-align:center}
 .howto ol{margin:4px 0 0 18px;padding:0}.cmd{display:flex;gap:6px;align-items:flex-start;margin:6px 0}
 .cmd pre{flex:1;margin:0;padding:8px;background:var(--bg);border:1px solid var(--bd);border-radius:6px;white-space:pre-wrap;word-break:break-all;font-size:.82rem}
 .cmd button{font:inherit;font-size:.8rem;padding:6px 10px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer}
+.cmt{display:block;margin-top:10px;font-size:.85rem;color:var(--mut)}
+.cmt textarea{display:block;width:100%;min-height:3.2em;margin-top:4px;font:inherit;font-size:.95rem;padding:6px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);resize:vertical}
 .bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--bd)}
 @media(max-width:600px){main{padding:12px 16px}}
 """
@@ -48,18 +55,24 @@ JS = """
 const items=%ITEMS%;let ans={};
 try{ans=JSON.parse(localStorage.getItem('review:'+document.title)||'{}')}catch(e){}
 let live=false;
-fetch('answers.json').then(r=>r.ok?r.json():{}).then(a=>{live=true;ans=Object.assign(ans,a);paint()}).catch(()=>paint());
-function save(id,v){ans[id]=v;try{localStorage.setItem('review:'+document.title,JSON.stringify(ans))}catch(e){}
+fetch('answers.json').then(r=>r.ok?r.json():{}).then(a=>{live=true;ans=Object.assign(ans,a);fill();paint()}).catch(()=>{fill();paint()});
+function keep(){try{localStorage.setItem('review:'+document.title,JSON.stringify(ans))}catch(e){}}
+function save(id,v){ans[id]=v;keep();
  if(live)fetch('answer',{method:'POST',body:JSON.stringify({id:id,answer:v})}).catch(()=>{});paint()}
+function saveNote(id,t){const k=id+'#note';if((ans[k]||'')===t)return;if(t)ans[k]=t;else delete ans[k];keep();
+ if(live)fetch('answer',{method:'POST',body:JSON.stringify({id:id,note:t})}).catch(()=>{})}
+function fill(){document.querySelectorAll('.cmt textarea').forEach(t=>{if(document.activeElement!==t)t.value=ans[t.dataset.item+'#note']||''})}
 function paint(){document.querySelectorAll('.opts button').forEach(b=>b.classList.toggle('on',ans[b.dataset.item]===b.dataset.opt));
- const n=Object.keys(ans).length;document.getElementById('count').textContent=n+' из '+items.length}
+ const n=items.filter(i=>ans[i]!==undefined).length;document.getElementById('count').textContent=n+' из '+items.length}
+document.querySelectorAll('.cmt textarea').forEach(t=>{let tm=null;const go=()=>{clearTimeout(tm);saveNote(t.dataset.item,t.value.trim())};
+ t.oninput=()=>{clearTimeout(tm);tm=setTimeout(go,600)};t.onblur=go});
 document.querySelectorAll('.opts button').forEach(b=>b.onclick=()=>save(b.dataset.item,b.dataset.opt));
 document.querySelectorAll('.cmd button').forEach(b=>b.onclick=()=>{const t=b.previousElementSibling.textContent;
  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent='Скопировано';setTimeout(()=>b.textContent='Скопировать',1200)})
  .catch(()=>{const r=document.createRange();r.selectNodeContents(b.previousElementSibling);getSelection().removeAllRanges();getSelection().addRange(r)})});
 document.getElementById('dl').onclick=()=>{const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(ans,null,1)],{type:'application/json'}));a.download='answers.json';a.click()};
-paint();
+fill();paint();
 """
 
 
@@ -104,9 +117,11 @@ def build(pack):
             f"<button data-item=\"{html.escape(it['id'])}\" data-opt=\"{html.escape(o['id'])}\">{html.escape(o['label'])}</button>"
             for o in it.get('options', DEFAULT_OPTIONS))
         note = f"<p class=\"note\">{html.escape(it['note'])}</p>" if it.get('note') else ''
+        cmt = (f"<label class=\"cmt\">Комментарий (необязательно)"
+               f"<textarea data-item=\"{html.escape(it['id'])}\" rows=\"2\"></textarea></label>")
         parts.append(
             f"<section class=\"item\"><div class=\"card\">{n + 1}. {html.escape(it.get('card', ''))}</div>"
-            f"<h2>{html.escape(it['question'])}</h2>{note}{howto_block(it.get('howto'))}<div class=\"imgs\">{''.join(figs)}</div><div class=\"opts\">{opts}</div></section>")
+            f"<h2>{html.escape(it['question'])}</h2>{note}{howto_block(it.get('howto'))}<div class=\"imgs\">{''.join(figs)}</div><div class=\"opts\">{opts}</div>{cmt}</section>")
     title = html.escape(doc.get('title', 'Пакет на проверку'))
     setup = (f"<div class=\"howto\"><b>Сначала один раз в терминале</b>{''.join(cmd_block(c) for c in doc['setup'])}</div>"
              if doc.get('setup') else '')
@@ -133,7 +148,8 @@ BAD = ('no', 'bug', 'old')
 
 def apply(pack):
     """Список действий по ответам: close (карточка принята: close-qa), bug (bug-task с тем же кадром),
-    next (перенести в следующий пакет), pending (нет ответа), decide (вариант без толкования)."""
+    next (перенести в следующий пакет), pending (нет ответа), decide (вариант без толкования).
+    Комментарий автора (ключ `id#note`) — в поле 'comment' (пустая строка, если нет)."""
     ans = read_answers(pack)
     out = []
     for it in load(pack)['items']:
@@ -142,13 +158,21 @@ def apply(pack):
         kind = ('pending' if a is None else 'close' if a in good else 'bug' if a in bad
                 else 'next' if a == 'skip' else 'decide')
         out.append({'id': it['id'], 'card': it.get('card', ''), 'answer': a, 'action': kind,
+                    'comment': ans.get(it['id'] + '#note', ''),
                     'question': it['question'], 'images': [im['path'] for im in it.get('images', [])]})
     return out
 
 
-def write_answer(pack, item, answer):
+def write_answer(pack, item, answer=None, note=None):
+    """Записать ответ (`item`) или комментарий (`item#note`; пустой — удалить ключ)."""
     ans = read_answers(pack)
-    ans[item] = answer
+    if answer is not None:
+        ans[item] = answer
+    if note is not None:
+        if note.strip():
+            ans[item + '#note'] = note.strip()
+        else:
+            ans.pop(item + '#note', None)
     tmp = os.path.join(pack, 'answers.json.tmp')
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(ans, f, ensure_ascii=False, indent=1)
@@ -167,9 +191,14 @@ def handler(pack):
                 body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
                 if self.path != '/answer' or body['id'] not in ids:
                     raise ValueError
-                write_answer(pack, body['id'], body['answer'])
+                if 'answer' in body:
+                    write_answer(pack, body['id'], answer=str(body['answer']))
+                elif 'note' in body:
+                    write_answer(pack, body['id'], note=str(body['note']))
+                else:
+                    raise ValueError
                 self.send_response(204)
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError):
                 self.send_response(400)
             self.end_headers()
 
@@ -188,6 +217,8 @@ def main(argv):
     elif cmd == 'apply':
         for a in apply(pack):
             print(f"{a['action']:8} {a['id']:12} {a['card']:20} {a['answer']}")
+            if a['comment']:
+                print(f"         комментарий: {a['comment']}")
     elif cmd == 'answers':
         print(json.dumps(read_answers(pack), ensure_ascii=False, indent=1))
     else:
