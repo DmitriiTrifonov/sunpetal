@@ -162,6 +162,11 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             s.change_map(number(w.first(), "MAP", None)?, [number(w.get(1), "X", None)?, number(w.get(2), "Y", None)?, number(w.get(3), "Z", None)?])?;
             done(json!({}))
         }
+        "reachmap" => {
+            // reachmap CHAPTER MAP: from a free walk, the hero to the map by the chapter's doors
+            let doors = s.reach_map(number(w.first(), "CHAPTER", None)?, number(w.get(1), "MAP", None)?)?;
+            done(json!({"doors": doors, "map": s.map()}))
+        }
         "chapter" => {
             // chapter N: from wherever the game is, without the menu of requests (K-234); the caller runs the frames
             sunpetal_runtime::console::start_chapter(number(w.first(), "N", None)?)?;

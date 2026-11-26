@@ -957,6 +957,28 @@ impl Session {
         Err(format!("the door {} (map {}) did not lead to map {}", door.event.scene, door.event.map, door.target))
     }
 
+    /// From a free walk of chapter `chapter`, the hero to map `map` by that chapter's doors (as `goto_event` takes them);
+    /// he stands where the last door put him. For tools that need the hero on a map with the game's own floor (У4.7).
+    pub fn reach_map(&mut self, chapter: u32, map: i32) -> Result<usize, String> {
+        let events = crate::evn::parse(&self.file(&format!("Chapter/Pack/C{:02}/C{:02}.EVN", chapter, chapter))?);
+        let mut doors = Vec::new();
+        for e in events.iter().filter(|e| e.scene.starts_with('A')) {
+            let Ok(z) = self.file(&format!("Chapter/Pack/C{:02}/{}.txt.z", chapter, e.scene)) else { continue };
+            let target = crate::script::lz10(&z).and_then(|t| crate::script::map_target(&crate::script::utf16le(&t)));
+            doors.extend(target.map(|target| Door { event: e.clone(), target }));
+        }
+        let here = self.map().ok_or("the hero is not on a map")?;
+        let way = route(&doors, here, map).ok_or_else(|| format!("no way from map {} to map {} by the doors of chapter {}", here, map, chapter))?;
+        for door in &way {
+            // a door opens from its story step on (the step the goto of a scene sets too)
+            if self.value(0).is_some_and(|v| v < door.event.value_min) {
+                self.set_value(0, door.event.value_min)?;
+            }
+            self.take_door(door)?;
+        }
+        Ok(way.len())
+    }
+
     /// Plays to the scene `scene` of a chapter: the chapter from its start to the first free walk, then the
     /// story value its event wants (from the chapter's `.EVN`), the doors from map to map as the game has them
     /// (each by its own event), and the place of the event, where the game starts the scene itself.
