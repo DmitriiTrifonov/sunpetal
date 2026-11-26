@@ -59,3 +59,8 @@ printf '%s\n' "skip 100" "advance 20" "peek 022996AC:36" "peek 02071108:48" \
 ## Камера точек (Y-63, 2026-11-26)
 
 Комнаты без путей (лестницы отеля, 47 записей) — зоны `mode` 0/1 с точкой `{x,y,z,rx,ry,rz}` (`sunpetal-ee` F-280, `camera.md` §11). `ps2::camera::point_frame`: mode 1 — точка и её поворот (pitch обрезан до ±π/2, yaw и roll в (−π, π]), mode 0 — точка и взгляд на героя +10 по y; сглаживание `Current = Prev + 0,1·(Dst − Prev)` по биту 1 зоны (поворот кратчайшей дугой). Поворот игры (pitch, yaw, roll) у нас `[pitch, π − yaw, −roll]` — то же преобразование, что у путей (проверено матрицами: вид отличается только постоянной заменой знаков осей). Зоны выбираются только включённые (бит 0; начальные — `zones.tsv`, `walk::apply_initial_camera`), переключения — `nativecam::set_camera_area` из таблиц этажей лестниц и маяка. Сверено с живой пробой R03 комн. 3 (`out/y63/R03a/live.json`), тест `the_point_camera_follows_the_live_probe_of_the_stairs`. Пара кадров «PS2 / своя DS»: `artifacts/ult/y63/st3*.png`, `st5*.png`.
+
+
+## Сглаживание по событиям (Y-66, 2026-11-26)
+
+`CameraMgr.SetDelayRate`/`SetDelayEnabled` — константы событий (672 + 2390 вызовов). Коэффициент один на игру: 0,1 при старте игровой задачи, дальше только `SetDelayRate` (смена комнаты и зоны его не сбрасывает). Включение — до следующего `SetDelayEnabled` или входа в зону камеры (бит 1 сохранения зоны). Таблица `data/ult/camera_delay.tsv` (`tools/ult/camera_delay.py`), в рантайме `nativecam::set_delay`, применяется к камере точек (§11).

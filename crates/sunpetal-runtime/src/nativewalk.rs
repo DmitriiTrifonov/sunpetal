@@ -88,6 +88,7 @@ pub fn enable(root: &str, scene: &str, area: usize) -> Result<(), String> {
     sunpetal_data::ps2::walk::apply_initial_zones(&mut area, &zones, scene, index);
     // the room's init event sets the run modes on entering it
     apply_run_sets(&run_sets(Some(&format!("{}#{}", scene, index)), None), &format!("{} {}", scene, index));
+    apply_delays("room", &format!("{}#{}", scene, index));
     *WALK.lock().unwrap() =
         Some(Walk { area, room: (scene.to_string(), index), last: None, written: None, walker: Walker::default(), inside: Vec::new(), floor: None, turn: None });
     Ok(())
@@ -368,11 +369,31 @@ fn fire_events(w: &mut Walk, p: [f32; 2], face: f32) {
         for &(kind, z, on) in &t {
             switch(&mut w.area, kind, z, on);
         }
+        apply_delays("zone", &format!("{}#{}#{}", w.room.0, w.room.1, event));
         if !t.is_empty() {
             eprintln!("ps2room: event zone {} of {} {} fires #{}: {} switches", zone, w.room.0, w.room.1, event, t.len());
         }
     }
     w.inside = now.into_iter().map(|(z, _)| z).collect();
+}
+
+/// The camera's ease an event leaves (`data/ult/camera_delay.tsv`, Y-66): `when` is room / zone / scene, `key` its key.
+fn delays(when: &str, key: &str) -> Vec<(&'static str, f32)> {
+    static T: &str = include_str!("../../../data/ult/camera_delay.tsv");
+    T.lines()
+        .skip(1)
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split('\t').collect();
+            (c.len() == 4 && c[0] == when && c[1] == key).then(|| Some((c[2], c[3].parse().ok()?)))?
+        })
+        .collect()
+}
+
+fn apply_delays(when: &str, key: &str) {
+    for (kind, v) in delays(when, key) {
+        nativecam::set_delay(kind, v);
+        eprintln!("ps2room: {} {} sets the camera's ease {} {}", when, key, kind, v);
+    }
 }
 
 /// The zone switches a DS scene makes (`data/ult/zone_switch.tsv`, from `tools/ult/event_match.py`): (PS2 scene, room, kind, zone, on).
@@ -390,6 +411,7 @@ fn switches(ds_scene: &str) -> Vec<(&'static str, usize, &'static str, usize, bo
 /// A DS scene has started: the walls and floors of the walking room that the PS2 event of that scene (found by its place) switches follow it.
 pub fn scene_started(ds_scene: &str) -> usize {
     apply_run_sets(&run_sets(None, Some(ds_scene)), ds_scene);
+    apply_delays("scene", ds_scene);
     let mut g = WALK.lock().unwrap();
     let Some(w) = g.as_mut() else { return 0 };
     let mut n = 0;
@@ -585,6 +607,21 @@ mod tests {
         assert!(!stairs_zones("R04", 6, 2).is_empty() && stairs_zones("R04", 5, 4).iter().any(|z| z.0 == "event"));
         // Y-64: the rides write the stairwell only; R05's and R07's event zones by the floor (live 76/76, 78/78)
         assert!(stairs_zones("R05", 3, 4).iter().any(|z| z.0 == "event") && stairs_zones("R07", 3, 4).iter().any(|z| z.0 == "event"));
+    }
+
+    #[test]
+    fn the_camera_ease_follows_the_events_of_y66() {
+        // live (Y-66): R03's room init leaves no ease; story and zone writes are constants, the rate is the event's last
+        assert!(delays("room", "R03#0").contains(&("enabled", 0.0)));
+        assert!(delays("room", "no such room").is_empty());
+        let rates: Vec<f32> = ["room", "zone", "scene"]
+            .iter()
+            .flat_map(|w| {
+                static T: &str = include_str!("../../../data/ult/camera_delay.tsv");
+                T.lines().filter(move |l| l.starts_with(w) && l.contains("\trate\t")).map(|l| l.rsplit('\t').next().unwrap().parse().unwrap())
+            })
+            .collect();
+        assert!(rates.iter().all(|r| *r > 0.0 && *r <= 1.0) && rates.contains(&0.0004));
     }
 
     #[test]

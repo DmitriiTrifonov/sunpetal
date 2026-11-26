@@ -4,7 +4,7 @@
 //! On with `SUNPETAL_CAM=1` or the REPL's `cam` command.
 use crate::abi::Cpu;
 use crate::services::{mem_read32, mem_write32};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
 
 const LOOKAT: u32 = 0x0200_1E1C;
 const VIEW: u32 = 0x0207_1108;
@@ -165,6 +165,25 @@ pub fn follow_ps2_path(root: &str, scene: &str, record: usize, path: Option<usiz
 
 /// Camera area switches waiting for the camera's next frame (the walk switches them holding its own lock; the camera reads the
 /// walk's state holding this one's, so they meet only here).
+/// The camera's ease (`CameraMgr`, Y-66): one rate for the game (0.1 at its start, then only `SetDelayRate`), and whether it eases
+/// (`SetDelayEnabled`, and entering a camera area sets it to the area's bit 1). Atomics: the walk sets them while holding its lock.
+static RATE: AtomicU32 = AtomicU32::new(0x3DCC_CCCD);
+static EASE: AtomicBool = AtomicBool::new(true);
+
+/// A `SetDelayRate` / `SetDelayEnabled` of an event (`data/ult/camera_delay.tsv`).
+pub fn set_delay(kind: &str, value: f32) {
+    match kind {
+        "rate" => RATE.store(value.to_bits(), Relaxed),
+        "enabled" => EASE.store(value != 0.0, Relaxed),
+        _ => {}
+    }
+}
+
+/// The ease now: the rate if it eases.
+pub fn delay() -> Option<f32> {
+    EASE.load(Relaxed).then(|| f32::from_bits(RATE.load(Relaxed)))
+}
+
 static PENDING: std::sync::Mutex<Vec<(usize, bool)>> = std::sync::Mutex::new(Vec::new());
 
 /// A camera area of the followed room on or off (`Set CameraAreaEnabled` of the PS2 events, the save byte's bit 0), from the next frame.
@@ -198,7 +217,7 @@ fn follow_frame(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) {
 /// Builds this frame's view into `p`; false if there is none to build (the camera then holds the last one).
 fn build_view(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) -> bool {
     use std::f32::consts::PI;
-    use sunpetal_data::ps2::camera::{point_frame, select_area, CamYaw, PointCam, DELAY_RATE};
+    use sunpetal_data::ps2::camera::{point_frame, select_area, CamYaw, PointCam};
     if !f.fixed {
         let now = select_area(&f.areas, s, f.area);
         // `camera.md` §8.3: (a) the area in use while the hero is in it, (b) the record's other areas in order (`select_area`),
@@ -228,6 +247,10 @@ fn build_view(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) -> bool {
                 }
                 f.point = Some(i);
             }
+            // entering an area sets the ease by its bit 1 (`JudgeCameraArea`, Y-66)
+            if f.area != now {
+                EASE.store(a.delay, Relaxed);
+            }
             f.area = now;
         }
     }
@@ -235,7 +258,7 @@ fn build_view(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) -> bool {
         let a = &f.areas[i];
         // the ease starts from where the camera is (the path's eye coming from a path), at once without the area's bit 1
         let prev = f.at_point.or_else(|| f.yaw.map(|y| PointCam { pos: f.eye, target: s, rot: [p.angles[0], y.yaw, 0.0] }));
-        let c = point_frame(prev, a.mode, &f.points[a.index as usize], s, a.delay.then_some(DELAY_RATE));
+        let c = point_frame(prev, a.mode, &f.points[a.index as usize], s, delay());
         f.at_point = Some(c);
         f.eye = c.pos;
         p.eye = c.pos.map(|v| v as f64 * 0.1);
