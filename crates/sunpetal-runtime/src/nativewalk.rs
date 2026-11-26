@@ -392,7 +392,9 @@ fn delays(when: &str, key: &str) -> Vec<(&'static str, f32)> {
 fn apply_delays(when: &str, key: &str) {
     for (kind, v) in delays(when, key) {
         nativecam::set_delay(kind, v);
-        eprintln!("ps2room: {} {} sets the camera's ease {} {}", when, key, kind, v);
+        if active() {
+            eprintln!("ps2room: {} {} sets the camera's ease {} {}", when, key, kind, v);
+        }
     }
 }
 
