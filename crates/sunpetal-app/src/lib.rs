@@ -1616,6 +1616,10 @@ fn stop_machine(shared: &Shared) {
 /// The settings read and put over by the options, the machine started, the app made (no window yet). `scripted`:
 /// no sound, no pads, the settings never saved.
 fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream>) {
+    // K-247: the native modules are the app's default (parity with ARM 19 scenes × 30 000 frames, 0 differences);
+    // SUNPETAL_NATIVE=0 takes the game back to its ARM code
+    sunpetal_runtime::nativeflag::set_default(true);
+    eprintln!("native modules: {}", if sunpetal_runtime::nativeflag::all() { "on" } else { "off (SUNPETAL_NATIVE=0)" });
     let mut error = o.error;
     let rom = o.rom;
     let mut settings = config::load();
