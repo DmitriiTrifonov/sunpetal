@@ -1952,6 +1952,9 @@ impl Nds {
     /// queue behind it runs.
     pub(super) fn gx_vblank(&mut self) {
         // the room events count VBlanks, not swaps: the game swaps at its own pace (K-237)
+        // the PS2 room by the DS map and the zones a DS scene switches go with or without the swapped models
+        #[cfg(feature = "debug-tools")]
+        crate::nativewalk::auto_tick();
         #[cfg(feature = "debug-tools")]
         let ult = &self.gx.ult;
         #[cfg(feature = "debug-tools")]
