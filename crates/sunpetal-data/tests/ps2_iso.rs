@@ -644,3 +644,81 @@ fn item_models_have_their_own_t_blocks() {
         assert!(item.uploads.iter().any(|u| u.psm == 0), "{file}#{idx}: no palette");
     }
 }
+
+/// `sunpetal-ee` X-08 (`out/refs/pose/*.json`): the keys and world matrices of the recomp's runtime on live frames, against
+/// `pose::sample`/`pose::world`. The probe's `frame` is already the key (F-201's `FrameNo − 1` is taken): key `n` agrees to
+/// float rounding, `n − 1` is off by up to 0.017 — checked, so a shift by one cannot creep in.
+#[test]
+fn poses_match_the_runtime_probes() {
+    use sunpetal_data::ps2::{gig, gim, lf, pose};
+    let (Some(iso), Some(export)) = (env("SUNPETAL_PS2_ISO"), env("SUNPETAL_PS2_EXPORT")) else {
+        return;
+    };
+    let refs = export.join("../../refs/pose");
+    let Ok(dir) = std::fs::read_dir(&refs) else {
+        eprintln!("skipped: no {}", refs.display());
+        return;
+    };
+    let assets = export.join("../../assets");
+    let first = |tsv: &str, id: &str| -> String {
+        std::fs::read_to_string(assets.join(tsv)).unwrap().lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).find(|c| c[0] == id).unwrap()[6].to_string()
+    };
+    let mut iso = Iso::open(File::open(iso).unwrap()).unwrap();
+    let mut files = std::collections::HashMap::new();
+    let mut paths: Vec<_> = dir.map(|e| e.unwrap().path()).collect();
+    paths.sort();
+    let (mut pairs, mut frames) = (0, 0);
+    let mut worst = [0f64; 3];
+    for p in paths {
+        let r: serde_json::Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        let (mid, mo, chara) = (r["model"].as_str().unwrap(), r["motion"].as_str().unwrap(), r["chara"].as_bool().unwrap());
+        // a character's model is in `models_extra.tsv` (`data/TORUKURO.BIN@0x33800`, no record number)
+        let place = std::fs::read_to_string(assets.join("models.tsv"))
+            .unwrap()
+            .lines()
+            .chain(std::fs::read_to_string(assets.join("models_extra.tsv")).unwrap().lines())
+            .map(|l| l.split('\t').collect::<Vec<_>>())
+            .find(|c| c[0] == mid)
+            .map(|c| c.last().unwrap().to_string())
+            .unwrap();
+        let (mf, off) = place.split_once("@0x").unwrap();
+        let mf = mf.split('#').next().unwrap().to_string();
+        let at = usize::from_str_radix(off, 16).unwrap();
+        let path = load_file(&mut iso, &mut files, &mf);
+        let g = gig::parse(&files[&path][at..]).unwrap();
+        let (gf, grest) = first("motions.tsv", mo).split_once('#').map(|(a, b)| (a.to_string(), b.to_string())).unwrap();
+        let (idx, off) = grest.split_once("@0x").unwrap();
+        let path = load_file(&mut iso, &mut files, &gf);
+        let raw = &files[&path];
+        let pk = lf::parse(raw).unwrap().data(raw, idx.parse().unwrap()).unwrap().to_vec();
+        let m = gim::parse(&pk[usize::from_str_radix(off, 16).unwrap()..]).unwrap();
+        let joints = &g.objects[0].joints;
+        for f in r["frames"].as_array().unwrap() {
+            let n = f["frame"].as_f64().unwrap();
+            for (i, key) in [n - 1.0, n].into_iter().enumerate() {
+                let keys = pose::sample(joints, &m, key, chara);
+                let mut d = 0f64;
+                for (k, kj) in keys.iter().zip(f["runtime_current_key"].as_array().unwrap()) {
+                    for (a, b) in k.iter().zip(kj.as_array().unwrap()) {
+                        d = d.max((a - b.as_f64().unwrap()).abs());
+                    }
+                }
+                if i == 1 {
+                    for (w, wj) in pose::world(joints, &keys).iter().zip(f["gigpose_world"].as_array().unwrap()) {
+                        for (row, rj) in w.iter().zip(wj.as_array().unwrap()) {
+                            for (a, b) in row.iter().zip(rj.as_array().unwrap()) {
+                                worst[2] = worst[2].max((a - b.as_f64().unwrap()).abs());
+                            }
+                        }
+                    }
+                }
+                worst[i] = worst[i].max(d);
+            }
+            frames += 1;
+        }
+        pairs += 1;
+    }
+    eprintln!("{pairs} pairs, {frames} frames; keys worst: n-1 {:e}, n {:e}; world {:e}", worst[0], worst[1], worst[2]);
+    assert_eq!((pairs, frames), (8, 338));
+    assert!(worst[1] < 1e-6 && worst[0] > 1e-3 && worst[2] < 1e-4);
+}
