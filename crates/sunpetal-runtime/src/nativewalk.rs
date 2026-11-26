@@ -187,7 +187,7 @@ pub fn auto_tick() {
 pub fn set_zone(kind: &str, zone: usize, on: bool) -> Result<(), String> {
     let mut g = WALK.lock().unwrap();
     let w = g.as_mut().ok_or("the PS2 walk is off")?;
-    switch(&mut w.area, kind, zone, on).ok_or_else(|| format!("the room has no {} zone {} (kind is hit, height or event)", kind, zone))
+    switch(&mut w.area, kind, zone, on).ok_or_else(|| format!("the room has no {} zone {} (kind is hit, height, event or camera)", kind, zone))
 }
 
 /// One zone of the area on or off (an event zone: its save bit 0); `None` if there is no such zone.
@@ -196,6 +196,11 @@ fn switch(area: &mut Area3d, kind: &str, zone: usize, on: bool) -> Option<()> {
         "hit" => area.hit.get_mut(zone).map(|h| h.enabled = on),
         "height" => area.height.get_mut(zone).map(|t| t.enabled = on),
         "event" => area.events.get_mut(zone).map(|e| e.enabled = on),
+        // the camera's areas live with the camera (`nativecam`), applied on its next frame
+        "camera" => {
+            nativecam::set_camera_area(zone, on);
+            Some(())
+        }
         _ => None,
     }
 }
@@ -222,7 +227,7 @@ pub fn stairs_floor(y: i32) -> u32 {
 
 /// The zones of a stairs' room on a floor (`data/ult/stairs_floor.tsv`, `tools/ult/stairs_floor.py`: R03/R04 by `sunpetal-ee` Y-56e,
 /// live, all kinds; the rest by Y-56d, walls and floors): (kind, zone, on). A room that is not that floor's flight gives none.
-/// Camera zones are in the table but not followed yet (the stairs' camera is of fixed points, Y-63).
+/// Camera zones (Y-63 for all scenes) go to the camera's areas (`nativecam::set_camera_area`).
 fn stairs_zones(scene: &str, index: usize, floor: u32) -> Vec<(&'static str, usize, bool)> {
     static T: &str = include_str!("../../../data/ult/stairs_floor.tsv");
     T.lines()
@@ -302,7 +307,7 @@ pub fn lighthouse_turn(was: Option<u32>, y: f64) -> u32 {
     }
 }
 
-/// The zones of the spiral's room on a turn (0: the grounds): (kind, zone, on). Camera zones are in the table but not followed yet.
+/// The zones of the spiral's room on a turn (0: the grounds): (kind, zone, on). Camera zones go to the camera's areas.
 fn lighthouse_zones(turn: u32) -> &'static [(&'static str, usize, bool)] {
     turns().get(turn as usize).map_or(&[], |t| &t.zones)
 }

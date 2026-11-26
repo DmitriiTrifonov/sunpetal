@@ -25,8 +25,13 @@ static PS2: std::sync::Mutex<Option<Ps2>> = std::sync::Mutex::new(None);
 /// path, `T` comes from the hero's place, the eye is the path at `T` (a change of path is blended over 360 frames), the
 /// view looks at the hero (pitch at once, the yaw as the game's: a dead zone, `CamYaw`).
 struct Follow {
-    cam: sunpetal_data::ps2::export::Camera,
+    /// the record's paths (None: a room of fixed points only, the hotel's stairs) and its fixed points
+    cam: Option<sunpetal_data::ps2::export::Camera>,
+    points: Vec<sunpetal_data::ps2::export::CamPoint>,
     areas: Vec<sunpetal_data::ps2::export::CamArea>,
+    /// the camera at a fixed point (`camera.md` §11), while the area in use is of mode 0 or 1: the point and the camera's `Current`
+    point: Option<usize>,
+    at_point: Option<sunpetal_data::ps2::camera::PointCam>,
     /// the area the hero is in now, the path in use and whether it is walked backwards
     area: Option<usize>,
     path: usize,
@@ -115,19 +120,32 @@ pub fn clear_ps2() {
 }
 
 /// The camera runs along a path of the export after the hero (`cam ps2follow`): `T` from `CamPath::follow_t`, the turn
-/// the path's own (the game's look at the subject, `camera.md` §5, is not done).
+/// the path's own (the game's look at the subject, `camera.md` §5, is not done). A record without paths (the stairs) has
+/// its fixed points only (§11). The areas a new game has on come from `zones.tsv`.
 pub fn follow_ps2_path(root: &str, scene: &str, record: usize, path: Option<usize>) -> Result<(), String> {
     let ex = sunpetal_data::ps2::export::Export::open(root).map_err(|e| e.to_string())?;
     let cams = ex.cameras(scene).map_err(|e| e.to_string())?;
     let sc = cams.get(record).ok_or("no such record")?;
-    let cam = sc.camera.clone().ok_or("no camera in that record")?;
-    let first = path.unwrap_or(cam.start_path.max(0) as usize);
-    if first >= cam.paths.len() {
+    let cam = sc.camera.clone();
+    if cam.is_none() && sc.points.is_empty() {
+        return Err("no camera in that record".into());
+    }
+    let paths = cam.as_ref().map_or(0, |c| c.paths.len());
+    let first = path.unwrap_or(cam.as_ref().map_or(0, |c| c.start_path.max(0) as usize));
+    if path.is_some() && first >= paths {
         return Err("no such path".into());
     }
+    let mut areas = sc.areas.clone();
+    if let Ok(z) = std::fs::read_to_string(std::path::Path::new(root).join("zones.tsv")) {
+        sunpetal_data::ps2::walk::apply_initial_camera(&mut areas, &z, scene, record);
+    }
+    PENDING.lock().unwrap().clear();
     *FOLLOW.lock().unwrap() = Some(Follow {
         cam,
-        areas: sc.areas.clone(),
+        points: sc.points.clone(),
+        areas,
+        point: None,
+        at_point: None,
         area: None,
         path: first,
         reverse: false,
@@ -142,38 +160,83 @@ pub fn follow_ps2_path(root: &str, scene: &str, record: usize, path: Option<usiz
     Ok(())
 }
 
+/// Camera area switches waiting for the camera's next frame (the walk switches them holding its own lock; the camera reads the
+/// walk's state holding this one's, so they meet only here).
+static PENDING: std::sync::Mutex<Vec<(usize, bool)>> = std::sync::Mutex::new(Vec::new());
+
+/// A camera area of the followed room on or off (`Set CameraAreaEnabled` of the PS2 events, the save byte's bit 0), from the next frame.
+pub fn set_camera_area(zone: usize, on: bool) {
+    PENDING.lock().unwrap().push((zone, on));
+}
+
+fn apply_pending(f: &mut Follow) {
+    for (z, on) in PENDING.lock().unwrap().drain(..) {
+        if let Some(a) = f.areas.get_mut(z) {
+            a.enabled = on;
+        }
+    }
+}
+
+/// The camera areas of the followed room that are on (for the debugger).
+pub fn camera_areas_on() -> Option<Vec<bool>> {
+    FOLLOW.lock().unwrap().as_ref().map(|f| f.areas.iter().map(|a| a.enabled).collect())
+}
+
 /// One frame of the follow: the area and path, `T`, the eye and the view for the hero at `s` (export units).
 fn follow_frame(f: &mut Follow, p: &mut Ps2, s: [f32; 3]) {
     use std::f32::consts::PI;
-    use sunpetal_data::ps2::camera::{select_area, CamYaw};
+    apply_pending(f);
+    use sunpetal_data::ps2::camera::{point_frame, select_area, CamYaw, PointCam, DELAY_RATE};
     if !f.fixed {
         let now = select_area(&f.areas, s, f.area);
         if let Some(i) = now {
             let a = &f.areas[i];
-            if f.area != now && a.mode == 2 && (a.index as usize) < f.cam.paths.len() {
-                if f.area.is_some() && f.path != a.index as usize {
+            let paths = f.cam.as_ref().map_or(&[][..], |c| &c.paths[..]);
+            if f.area != now && a.mode == 2 && (a.index as usize) < paths.len() {
+                if f.area.is_some() && (f.path != a.index as usize || f.point.is_some()) {
                     f.switch = 360;
                     f.old_eye = f.eye;
                     // `SetCurrentPath` 0x126100: the turn blends unless the old and the new path both have bit 2 (`bDelayDisabled`)
-                    f.delay = !(f.cam.paths[f.path].flag & 4 != 0 && f.cam.paths[a.index as usize].flag & 4 != 0);
+                    f.delay = !(paths.get(f.path).is_some_and(|p| p.flag & 4 != 0) && paths[a.index as usize].flag & 4 != 0);
                 }
                 f.path = a.index as usize;
                 // `setPathDirection` keeps bit 0 of the area's `path_dir` (0x16a450): 1 (and -1) is backwards; no live frame with 1 was read back yet
                 f.reverse = a.path_dir & 1 != 0;
+                f.point = None;
+            } else if f.area != now && a.mode <= 1 && (a.index as usize) < f.points.len() {
+                // a fixed point (§11; an index out of the table, 0xFFFF, gives no point: the camera stays)
+                if f.point.is_none() {
+                    f.at_point = None;
+                }
+                f.point = Some(i);
             }
         }
         f.area = now;
     }
-    let path = &f.cam.paths[f.path];
-    let Some(t) = path.follow_t(s, f.cam.scale, f.reverse) else { return };
-    let Some(pos) = path.position(t, f.cam.scale) else { return };
+    if let Some(i) = f.point {
+        let a = &f.areas[i];
+        // the ease starts from where the camera is (the path's eye coming from a path), at once without the area's bit 1
+        let prev = f.at_point.or_else(|| f.yaw.map(|y| PointCam { pos: f.eye, target: s, rot: [p.angles[0], y.yaw, 0.0] }));
+        let c = point_frame(prev, a.mode, &f.points[a.index as usize], s, a.delay.then_some(DELAY_RATE));
+        f.at_point = Some(c);
+        f.eye = c.pos;
+        p.eye = c.pos.map(|v| v as f64 * 0.1);
+        // the game's turn (`glLookAt2`'s pitch, yaw, roll) is ours as (pitch, π − yaw, −roll): the convention the paths use
+        p.angles = [c.rot[0], PI - c.rot[1], -c.rot[2]];
+        f.yaw = Some(CamYaw::new(c.rot[1]));
+        return;
+    }
+    let Some(cam) = f.cam.as_ref() else { return };
+    let path = &cam.paths[f.path];
+    let Some(t) = path.follow_t(s, cam.scale, f.reverse) else { return };
+    let Some(pos) = path.position(t, cam.scale) else { return };
     let w = f.switch as f32 / 360.0;
     f.switch = f.switch.saturating_sub(1);
     let eye = [0, 1, 2].map(|i| pos[i] * (1.0 - w) + f.old_eye[i] * w);
     f.eye = eye;
     p.eye = eye.map(|v| v as f64 * 0.1);
     let (dx, dz) = (s[0] - eye[0], s[2] - eye[2]);
-    let ty = s[1] + f.cam.scale * 15.0;
+    let ty = s[1] + cam.scale * 15.0;
     let pitch = (ty - eye[1]).atan2(dx.hypot(dz)).max(-1.2566371);
     // the yaw (camera.md §9.2): the path's flag bit 1 set: its own turn (`SplineRot` with bit 0, else the segment's ParamB)
     // blended 0.05/0.95; clear: a look at the hero with a dead zone of π/N; bit 4: a continuous look

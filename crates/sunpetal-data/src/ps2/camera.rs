@@ -170,10 +170,46 @@ pub fn area_contains(a: &super::export::CamArea, p: [f32; 3]) -> bool {
 /// The camera area the hero is in (`camera.md` §8.3): the current one while it holds the hero, else the first in the
 /// table that does; `None` when no area does.
 pub fn select_area(areas: &[super::export::CamArea], hero: [f32; 3], current: Option<usize>) -> Option<usize> {
-    if let Some(c) = current.filter(|c| areas.get(*c).is_some_and(|a| area_contains(a, hero))) {
+    // only an area its save bit 0 has on is chosen (`GetDataScene3DCameraArea`)
+    let on = |a: &super::export::CamArea| a.enabled && area_contains(a, hero);
+    if let Some(c) = current.filter(|c| areas.get(*c).is_some_and(on)) {
         return Some(c);
     }
-    areas.iter().position(|a| area_contains(a, hero))
+    areas.iter().position(on)
+}
+
+/// The camera at a fixed point (`camera.md` §11, `sunpetal-ee` Y-63): the place, the target and the turn the game's camera
+/// manager has now (`Current`), export units and radians (pitch, yaw, roll as `glLookAt2` takes them).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointCam {
+    pub pos: [f32; 3],
+    pub target: [f32; 3],
+    pub rot: [f32; 3],
+}
+
+/// The game's `DelayRate` after `WCameraManager::Initialize` (events may set another).
+pub const DELAY_RATE: f32 = 0.1;
+
+/// One frame of a point camera: `mode` 1 stands at the point with its own turn (`SetCameraRot`: pitch clipped to ±π/2, yaw and
+/// roll into (−π, π]), `mode` 0 stands at the point and looks at the hero 10 units up. `delay` is the area's ease
+/// (`Current = Prev + rate·(Dst − Prev)`, the turn by the short way, `CalcDelayRotation`); without it, or the first frame, at once.
+pub fn point_frame(prev: Option<PointCam>, mode: u32, point: &super::export::CamPoint, hero: [f32; 3], delay: Option<f32>) -> PointCam {
+    use std::f32::consts::FRAC_PI_2;
+    let dst = PointCam { pos: point.pos, target: [hero[0], hero[1] + 10.0, hero[2]], rot: [point.rot[0].clamp(-FRAC_PI_2, FRAC_PI_2), wrap(point.rot[1]), wrap(point.rot[2])] };
+    let mut c = match (prev, delay) {
+        (Some(p), Some(r)) => PointCam {
+            pos: [0, 1, 2].map(|i| p.pos[i] + r * (dst.pos[i] - p.pos[i])),
+            target: [0, 1, 2].map(|i| p.target[i] + r * (dst.target[i] - p.target[i])),
+            rot: [0, 1, 2].map(|i| wrap(p.rot[i] + r * wrap(dst.rot[i] - p.rot[i]))),
+        },
+        _ => dst,
+    };
+    if mode == 0 {
+        // `glLookAt(Current pos, Current target)`: the point's own turn is not used
+        let d = [0, 1, 2].map(|i| c.target[i] - c.pos[i]);
+        c.rot = [d[1].atan2(d[0].hypot(d[2])), (-d[0]).atan2(d[2]), 0.0];
+    }
+    c
 }
 
 type Mat = [[f32; 4]; 4];
@@ -391,6 +427,56 @@ mod tests {
         assert!(fast > 50, "the probe must hold a run: {} frames", fast);
     }
 
+    /// The stairs' point camera of R03 room 3 (`out/y63/R03a/live.json`, Y-63 F-280): on each of the floors 3..5 the areas its
+    /// save bits have on, the hero's place chooses the area, the area's point gives the place and turn, eased by `DelayRate`
+    /// when its bit 1 is set; each probed frame's `Current` place and turn come out within 1e-3.
+    #[test]
+    fn the_point_camera_follows_the_live_probe_of_the_stairs() {
+        let Some(root) = std::env::var_os("SUNPETAL_EE_EXPORT") else { return };
+        let root = std::path::PathBuf::from(root);
+        let Ok(text) = std::fs::read_to_string(root.join("../../y63/R03a/live.json")) else { return };
+        let cams = crate::ps2::export::Export::open(&root).unwrap().cameras("R03").unwrap();
+        let room = cams.iter().find(|c| c.index == 3).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let f3 = |x: &serde_json::Value| [0, 1, 2].map(|i| x[i].as_f64().unwrap() as f32);
+        let (mut frames, mut eased, mut late) = (0, 0, 0);
+        for fl in v["floors"].as_array().unwrap() {
+            let mut areas = room.areas.clone();
+            for (a, b) in areas.iter_mut().zip(fl["bits"].as_array().unwrap()) {
+                a.enabled = b.as_u64() == Some(1);
+            }
+            for s in fl["samples"].as_array().unwrap() {
+                let hero = f3(&s["hero"]);
+                let (mut prev, mut cur) = (None, None);
+                for q in s["seq"].as_array().unwrap() {
+                    if q["mode"].as_i64() == Some(-1) {
+                        continue; // the gate is off: the camera is the event's puppet
+                    }
+                    cur = select_area(&areas, hero, cur);
+                    assert_eq!(cur.map(|c| c as i64), q["area_id"].as_i64(), "frame {}: the area", q["frame"]);
+                    let a = &areas[cur.unwrap()];
+                    let delay = (q["delay_en"].as_u64() == Some(1)).then(|| q["delay_rate"].as_f64().unwrap() as f32);
+                    let point = &room.points[a.index as usize];
+                    let (want, turn) = (f3(&q["cur_pos"]), f3(&q["cur_rot"]));
+                    if (0..3).any(|i| (f3(&q["dst_pos"])[i] - point.pos[i]).abs() > 1e-3) {
+                        // the new area's point reaches `Dst` a frame after the area (`ManageTask` runs after `Set`)
+                        late += 1;
+                        prev = Some(PointCam { pos: want, target: f3(&q["cur_tgt"]), rot: turn });
+                        continue;
+                    }
+                    let c = point_frame(prev, a.mode, point, hero, delay);
+                    assert!((0..3).all(|i| (c.pos[i] - want[i]).abs() < 1e-3), "frame {}: place {:?} want {:?}", q["frame"], c.pos, want);
+                    assert!((0..3).all(|i| wrap(c.rot[i] - turn[i]).abs() < 1e-3), "frame {}: turn {:?} want {:?}", q["frame"], c.rot, turn);
+                    eased += (delay.is_some() && prev.is_some_and(|p: PointCam| p.pos != c.pos)) as u32;
+                    // the probe's own `Current` is the next frame's `Prev`
+                    prev = Some(PointCam { pos: want, target: f3(&q["cur_tgt"]), rot: turn });
+                    frames += 1;
+                }
+            }
+        }
+        assert!(frames > 70 && eased >= 8 && late <= 2, "{} frames, {} eased, {} late", frames, eased, late);
+    }
+
     /// The three phases of R01 room 1 (`out/y39/spline.json`, Y-39 A): paths 4 and 5 turn by their own `SplineRot`
     /// (bit 0 of the path flag; `bDelay` = bit 6 of `flag38` blends 0.05/0.95, bit 4 resets), path 0 looks at the subject
     /// with the dead zone; `follow_path` and `look` reproduce each frame's yaw.
@@ -496,7 +582,7 @@ mod tests {
     #[test]
     fn an_area_holds_a_point_by_its_plane_and_keeps_the_current_one() {
         use super::super::export::CamArea;
-        let rect = |plane, f: [f32; 4]| CamArea { index: 0, mode: 2, shape: 3, plane, path_dir: 0, fields: f.to_vec() };
+        let rect = |plane, f: [f32; 4]| CamArea { index: 0, mode: 2, shape: 3, plane, path_dir: 0, fields: f.to_vec(), enabled: true, delay: true };
         // plane 1 is (z, x): z 0..10, x 0..10
         let areas = vec![rect(1, [0.0, 0.0, 10.0, 10.0]), rect(1, [5.0, 5.0, 10.0, 10.0])];
         assert_eq!(select_area(&areas, [1.0, 0.0, 1.0], None), Some(0));
@@ -509,7 +595,7 @@ mod tests {
     #[test]
     fn a_closed_line_holds_its_inside_edge_included_either_winding() {
         use super::super::export::CamArea;
-        let tri = |f: [f32; 6]| CamArea { index: 0, mode: 2, shape: 1, plane: 2, path_dir: 0, fields: f.to_vec() };
+        let tri = |f: [f32; 6]| CamArea { index: 0, mode: 2, shape: 1, plane: 2, path_dir: 0, fields: f.to_vec(), enabled: true, delay: true };
         // plane 2 is (x, y)
         for a in [tri([0.0, 0.0, 10.0, 0.0, 0.0, 10.0]), tri([0.0, 0.0, 0.0, 10.0, 10.0, 0.0])] {
             assert!(area_contains(&a, [2.0, 2.0, 0.0]));

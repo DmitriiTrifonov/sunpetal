@@ -2,8 +2,8 @@
 sunpetal-ee Y-62 (F-279, out/y62/turns.tsv): on PS2 the spiral is one room (R11 #5) with var 0x6002[0] = turn 1..13; on DS
 it is map A82 with the real height, the turn by the hero's y with a hysteresis (up at ~75 % of a ramp, down at ~55 %).
 Map A63 (the tower's bottom and grounds) is the state after #34, turn 0 here ('ground'). The top platform (#39/#40) is
-left to data/ult/zone_trigger.tsv (event zones 3..5 the turn 13 turns on). Camera zones are kept in the table, the
-runtime does not follow them yet.
+left to data/ult/zone_trigger.tsv (event zones 3..5 the turn 13 turns on). Camera zones go to the camera's areas
+(nativecam::set_camera_area).
 lighthouse_turn.tsv rows: turn, up (DS y to go to turn+1), down (DS y to go to turn-1), kind, zone, on: the state of a turn
 coming in (the state after going up to it). lighthouse_step.tsv rows: from, to, event, kind, zone, on: what the event of
 a step writes (out/y62/predict.tsv, live 914/914): going down also turns the upper zones off, and turn 1 differs up and

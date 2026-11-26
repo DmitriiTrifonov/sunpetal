@@ -71,6 +71,10 @@ pub struct CamArea {
     /// −1, 0 or 1 (the direction the path is walked).
     pub path_dir: i32,
     pub fields: Vec<f32>,
+    /// the save byte's bit 0 (the area is chosen at all) and bit 1 (the camera eases to a point, `SetDelayEnabled`); from `zones.tsv`,
+    /// on until it is read (`walk::apply_initial_camera`)
+    pub enabled: bool,
+    pub delay: bool,
 }
 
 /// A fixed camera point: place and rotation.
@@ -144,6 +148,8 @@ pub fn parse_cameras(text: &str) -> R<Vec<SceneCamera>> {
                             .and_then(Value::as_array)
                             .map(|x| x.iter().flat_map(|n| n.as_array().map_or(vec![n], |p| p.iter().collect())).filter_map(|n| n.as_f64().map(|n| n as f32)).collect())
                             .unwrap_or_default(),
+                        enabled: true,
+                        delay: true,
                     })
                 })
                 .collect::<R<_>>()?;

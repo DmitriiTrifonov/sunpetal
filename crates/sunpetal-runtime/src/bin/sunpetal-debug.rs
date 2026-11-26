@@ -193,7 +193,7 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
         "zones" => {
             let on = |v: &[bool]| v.iter().enumerate().filter(|x| *x.1).map(|x| x.0).collect::<Vec<_>>();
             done(json!(sunpetal_runtime::nativewalk::zone_state()
-                .map(|(sc, i, hit, height, event)| json!({"room": format!("{} {}", sc, i), "hit_on": on(&hit), "height_on": on(&height), "event_on": on(&event)}))))
+                .map(|(sc, i, hit, height, event)| json!({"room": format!("{} {}", sc, i), "hit_on": on(&hit), "height_on": on(&height), "event_on": on(&event), "camera_on": sunpetal_runtime::nativecam::camera_areas_on().map(|c| on(&c))}))))
         }
         "fastrun" => {
             sunpetal_runtime::nativewalk::set_fast_mode(w.first() == Some(&"on"))?;

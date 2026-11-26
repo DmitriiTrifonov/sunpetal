@@ -40,6 +40,32 @@ pub fn apply_initial_zones(area: &mut Area3d, zones_tsv: &str, scene: &str, scen
     }
 }
 
+/// The camera areas a new game has on (`zones.tsv`, kind `camera`): the save byte's bit 0 lets the area be chosen, bit 1 eases
+/// the camera to its point (`camera.md` §8.3, §11). A room the table has no camera rows for keeps all its areas on.
+pub fn apply_initial_camera(areas: &mut [super::export::CamArea], zones_tsv: &str, scene: &str, scene3d: usize) {
+    let mut rows = zones_tsv.lines();
+    let Some(head) = rows.next() else { return };
+    let col = |n: &str| head.split('\t').position(|h| h == n);
+    let (Some(cs), Some(c3), Some(ck), Some(cz), Some(cb)) = (col("scene"), col("scene3d"), col("kind"), col("zone"), col("initial_bits")) else { return };
+    let mine: Vec<(usize, u32)> = rows
+        .filter_map(|row| {
+            let c: Vec<&str> = row.split('\t').collect();
+            (c.len() > cb && c[cs] == scene && c[c3].parse() == Ok(scene3d) && c[ck] == "camera").then(|| Some((c[cz].parse().ok()?, c[cb].parse().ok()?)))?
+        })
+        .collect();
+    if mine.is_empty() {
+        return;
+    }
+    for a in areas.iter_mut() {
+        a.enabled = false;
+    }
+    for (z, bits) in mine {
+        if let Some(a) = areas.get_mut(z) {
+            (a.enabled, a.delay) = (bits & 1 != 0, bits & 2 != 0);
+        }
+    }
+}
+
 /// The processed stick axis of a raw byte `raw` (0..=255, centre 127) given the value it had (`ghmPadAnalogProc`):
 /// dead zone 48, gives -128..=127, a change of 2 or less is dropped unless it lands on the rest or an end.
 pub fn pad_axis(raw: u8, old: i8) -> i8 {
