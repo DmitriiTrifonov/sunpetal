@@ -65,6 +65,14 @@ for r in csv.DictReader(open(Y60+'/pick_shape.tsv'),delimiter='\t'):
     elif r['final'] and not rule.startswith('unknown'): good[k]=[r['final']]
     else: continue
     picked[rule.split(':')[0]]+=1
+# Y-60g (out/y60g/pick_doors.tsv, F-281): a stairs' door is the DS door scenes by floor (`var0==floor -> SetCurrentScene`, 18/18);
+# a ride on the stairs (the event changes the floor var) has no DS scene: the floor table (stairs_floor.tsv) follows it, the place is dropped
+for r in csv.DictReader(open(EX+'/../../y60g/pick_doors.tsv'),delimiter='\t'):
+    sc,_,ev=r['ps2'].partition('#'); k=(sc,int(ev))
+    if r['rule'].startswith('stairs_ride'):
+        good.pop(k,None); picked['stairs_ride']+=1
+    elif r['rule'].startswith('stairs_door') and r['pick']:
+        good[k]=sorted({x.split('@')[0] for x in r['pick'].split('+')}); picked['stairs_door']+=1
 print('Y-60 picks',dict(picked))
 print('areas with candidates',len(res),'dist<1.5:',len(good))
 import statistics

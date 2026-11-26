@@ -499,6 +499,8 @@ mod tests {
         // the stairs by the floor (Y-56d): 2F->3F writes the stairs' room only; a stair event bound by place to a story scene is out
         assert!(switches("A04_18").contains(&("R04", 5, "height", 0, false)));
         assert!(!switches("C03_03").iter().any(|z| (z.0, z.1, z.2, z.3) == ("R03", 3, "height", 0)));
+        // a ride on the stairs has no DS scene (Y-60g): R03 #7/#8 are no longer bound by place to C03_02/C03_03
+        assert!(!switches("C03_02").iter().any(|z| z.0 == "R03") && !switches("C03_03").iter().any(|z| z.0 == "R03"));
     }
 
     #[test]
