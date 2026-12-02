@@ -109,6 +109,43 @@ pub(super) fn parse_name(name: &str) -> Option<Key> {
     Some((w.parse().ok()?, h.parse().ok()?, u64::from_str_radix(d, 16).ok()?, u64::from_str_radix(p, 16).ok()?))
 }
 
+/// The mods of `SUNPETAL_MODS` (folders joined by the path separator, a later one over an earlier), K-141 К4.4: their
+/// pictures, named by catalog id, go over the 2D pack by the keys the catalog gives. The catalog is `SUNPETAL_CATALOG`
+/// (the table of `tools/catalog/build.py`) or the `CTLG` part of the first data file of `data`. No variable, no change.
+pub(super) fn with_mods(pack: Option<Pack2d>, data: &[Option<&Path>]) -> Result<Option<Pack2d>, String> {
+    let Some(dirs) = std::env::var_os("SUNPETAL_MODS").filter(|v| !v.is_empty()) else {
+        return Ok(pack);
+    };
+    let cat = catalog(data)?;
+    let mut pack = pack.unwrap_or_default();
+    for dir in std::env::split_paths(&dirs) {
+        let m = sunpetal_data::modpack::read(&dir)?;
+        let pairs = sunpetal_data::modpack::pictures(&m, &cat)?;
+        for (key, file) in &pairs {
+            pack.add(&format!("{}.png", key), Source::Path(file.clone()));
+        }
+        super::note(&format!("mod {}: {} pictures for {} keys", m.name, m.pictures.len(), pairs.len()));
+    }
+    for v in pack.variants.values_mut() {
+        v.sort_by(|a, b| (&a.group, &a.name).cmp(&(&b.group, &b.name)));
+    }
+    Ok(Some(pack))
+}
+
+fn catalog(data: &[Option<&Path>]) -> Result<sunpetal_data::catalog::Catalog, String> {
+    use sunpetal_data::catalog::{Catalog, TAG};
+    if let Some(p) = std::env::var_os("SUNPETAL_CATALOG").filter(|v| !v.is_empty()) {
+        let text = std::fs::read_to_string(&p).map_err(|e| format!("SUNPETAL_CATALOG {}: {}", Path::new(&p).display(), e))?;
+        return Catalog::parse(&text);
+    }
+    for f in data.iter().flatten().filter(|f| f.is_file()) {
+        if let Some(s) = sunpetal_data::container::Container::read_only(f, |t| t == TAG).ok().and_then(|c| c.get(TAG).cloned()) {
+            return Catalog::unpack(&s.data);
+        }
+    }
+    Err("SUNPETAL_MODS wants the resource catalog: a data file with a CTLG part (sunpetal-build --catalog) or SUNPETAL_CATALOG".into())
+}
+
 impl Pack2d {
     /// A folder of PNGs, or a data file with a 2D part (`sunpetal-pack-2d`).
     pub fn load(dir: &Path) -> Result<Pack2d, String> {
@@ -141,7 +178,10 @@ impl Pack2d {
     fn add(&mut self, name: &str, source: Source) {
         let entry = Entry { source, image: OnceLock::new() };
         if let Some((k, group, name)) = parse_variant_name(name) {
-            self.variants.entry(k).or_default().push(Variant { group, name, entry });
+            // a later picture of the same variant (a mod over the pack) takes its place
+            let v = self.variants.entry(k).or_default();
+            v.retain(|x| (&x.group, &x.name) != (&group, &name));
+            v.push(Variant { group, name, entry });
         } else if let Some(k) = parse_name(name) {
             self.entries.insert(k, entry);
         } else if let Some(h) = parse_layer_name(name) {

@@ -186,26 +186,28 @@ pub fn dialogue_panel_middle(scale: usize, rgba: &[u8]) -> Option<f32> {
     None
 }
 
-/// Whether the red wipe that opens and closes the dialogue panel covers the row of text (DS pixel row `y`): the wipe is
-/// a solid red band across it, the panel's own red lines are a column or two (under a tenth of the row).
-pub fn wipe_over_row(scale: usize, rgba: &[u8], y: f32) -> bool {
+/// The left edge (DS pixels) of the red wipe that opens and closes the dialogue panel, on the pixel row `y`: where the
+/// first solid red run of 12 pixels or more begins (the panel's own red lines are a column or two); `None`: no wipe.
+pub fn wipe_edge(scale: usize, rgba: &[u8], y: f32) -> Option<f32> {
     let w = 256 * scale;
     let row = (y as usize).min(191) * scale;
-    let (mut n, mut red) = (0, 0);
-    for x in (0..256usize).step_by(2) {
-        let o = (row * w + x * scale) * 4;
-        let Some(p) = rgba.get(o..o + 3) else { return false };
-        n += 1;
-        red += (p[0] > 200 && p[1] < 60 && p[2] < 60) as usize;
+    let mut run = 0;
+    for x in (0..256usize).step_by(4) {
+        let p = rgba.get((row * w + x * scale) * 4..)?.get(..3)?;
+        run = if p[0] > 200 && p[1] < 60 && p[2] < 60 { run + 1 } else { 0 };
+        if run == 3 {
+            return Some((x - 8) as f32);
+        }
     }
-    red * 10 >= n
+    None
 }
 
-/// Whether the wipe covers any row of a block of `lines` lines of text centred on `middle` (the lines are 14 DS pixels
-/// apart): a band over the block's top or foot hides the letters as much as one over its middle.
-pub fn wipe_over_block(scale: usize, rgba: &[u8], middle: f32, lines: usize) -> bool {
+/// The leftmost edge of the wipe over the rows of a block of `lines` lines of text centred on `middle` (the lines are 14
+/// DS pixels apart): a band over the block's top or foot hides the letters as much as one over its middle. The text
+/// left of the edge is uncovered, as the game's letters under the wipe are.
+pub fn wipe_edge_over_block(scale: usize, rgba: &[u8], middle: f32, lines: usize) -> Option<f32> {
     let half = lines.max(1) as f32 * 7.0;
-    [middle - half + 3.0, middle, middle + half - 3.0].into_iter().any(|y| wipe_over_row(scale, rgba, y.clamp(0.0, 191.0)))
+    [middle - half + 3.0, middle, middle + half - 3.0].into_iter().filter_map(|y| wipe_edge(scale, rgba, y.clamp(0.0, 191.0))).reduce(f32::min)
 }
 
 /// Whether the picture is the collection's list: a black header band on the upper screen (the card above) and the list's
@@ -919,13 +921,14 @@ mod tests {
             }
             px
         };
+        let edge = |y0, y1, lines| super::wipe_edge_over_block(1, &band(y0, y1), 168.0, lines);
         // three lines centred on 168 run from 147 to 189: a band near the top (150) or the foot (186) covers them
-        assert!(super::wipe_over_block(1, &band(148, 152), 168.0, 3), "the top");
-        assert!(super::wipe_over_block(1, &band(184, 188), 168.0, 3), "the foot");
-        assert!(super::wipe_over_block(1, &band(166, 170), 168.0, 3), "the middle");
-        assert!(!super::wipe_over_block(1, &band(100, 110), 168.0, 3), "a band above the block");
+        assert_eq!(edge(148, 152, 3), Some(0.0), "the top");
+        assert_eq!(edge(184, 188, 3), Some(0.0), "the foot");
+        assert_eq!(edge(166, 170, 3), Some(0.0), "the middle");
+        assert_eq!(edge(100, 110, 3), None, "a band above the block");
         // one line is only 14 rows: a band at 185 is outside it
-        assert!(!super::wipe_over_block(1, &band(185, 188), 168.0, 1));
+        assert_eq!(edge(185, 188, 1), None);
     }
 
     #[test]
@@ -955,10 +958,12 @@ mod tests {
             }
             px
         };
-        assert!(!super::wipe_over_row(1, &paint(0, 0), 168.0), "no red");
-        assert!(!super::wipe_over_row(1, &paint(48, 50), 168.0), "the portrait's frame line is two columns");
-        assert!(super::wipe_over_row(1, &paint(0, 120), 168.0), "half the row red");
-        assert!(super::wipe_over_row(1, &paint(0, 256), 168.0));
+        let edge = |from, to| super::wipe_edge(1, &paint(from, to), 168.0);
+        assert_eq!(edge(0, 0), None, "no red");
+        assert_eq!(edge(48, 50), None, "the portrait's frame line is two columns");
+        assert_eq!(edge(0, 120), Some(0.0), "the wipe coming in");
+        assert_eq!(edge(80, 232), Some(80.0), "the wipe going off: the text left of it is uncovered");
+        assert_eq!(edge(0, 256), Some(0.0));
     }
     use super::*;
 

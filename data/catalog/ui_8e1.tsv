@@ -1,0 +1,22 @@
+# Строки таблицы 8е.1 (docs/2D-UPSCALE.md) в каталоге ресурсов (K-141 К2): id, статус перерисовки, префиксы ключей 2D (через ;).
+# status: original — картинка игры; partial — часть перерисована; redrawn — перерисована вся. Статусы выставлены ассистентом 2026-12-02 по 2D-UPSCALE.md.
+row	id	status	key_prefixes	note
+1	ui.walk.icons	original		значки меню ходьбы (чемодан, карточка, стрелка)
+2	ui.walk.steps	original		счётчик шагов, цифры 8×16
+3	ui.walk.radar	original		карта-радар нижнего экрана
+4	ui.case.splash	original		заставка чемодана CATHERINE
+5	ui.case.plate	redrawn		нижний экран чемодана (8е.7з)
+6	ui.dial.top	redrawn		верх устройства: диск, корпус; цифры — группа digits (8е.7е, 8е.7з)
+7	ui.dial.bottom	redrawn		низ устройства: иконки без надписей, полоса (8е.4в, 8е.7ж)
+8	ui.dial.labels	partial		ВЫБОР/ЖМИ и надписи — группа labels (K-134/K-135)
+9	ui.back.arrow	redrawn		стрелка возврата (8е.7ж)
+10	ui.guide.header	original		шапка справочника, текстовые спрайты
+11	ui.guide.page	original		страница справочника
+12	ui.guide.grid	original		сетка страниц справочника
+13	ui.goods.list	original		список вещей GOODS
+14	ui.save.katharine	original		экран сохранения Катарины
+15	ui.save.edo	original		экран Эдо «Сохранить?»
+16	ui.title	original		титул
+17	ui.request	original		Request
+18	ui.logos	original		стартовые логотипы
+19	ui.case.jack	original	d8851b5c;ef835b19;111a8c1a;ddfc90f8;62f13d9c	значок JACK (B-24, K-139); в пакете есть только 62f13d9c — мусор вокруг надписи

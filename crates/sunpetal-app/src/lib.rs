@@ -101,7 +101,8 @@ enum Hold {
 /// The dialogue line over the upper screen's `r` (widened by `wide` DS pixels each side): the lines the game broke, in the
 /// window's resolution, in the text area beside the portrait, centred on the band (DS pixels: x 58..243 with the portrait on
 /// the left, 10..195 on the right; the band is y 144..191).
-fn paint_dialogue(ctx: &egui::Context, r: layout::Rect, wide: f32, left: bool, text: &str, middle: Option<f32>, font: &str) {
+fn paint_dialogue(ctx: &egui::Context, r: layout::Rect, wide: f32, left: bool, line: &emu::Line, font: &str) {
+    let (text, middle, wipe) = (&line.0, line.1, line.2);
     const PITCH: f32 = 14.0;
     const SIZE: f32 = 13.0;
     // the layout's rectangles are in the window's pixels, egui's coordinates in points
@@ -116,7 +117,13 @@ fn paint_dialogue(ctx: &egui::Context, r: layout::Rect, wide: f32, left: bool, t
     // last line out of the window (B-35)
     let ds_cy = text_centre(ds_cy, lines.len(), PITCH);
     let top = ds_cy - lines.len() as f32 * PITCH / 2.0;
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("dialogue")));
+    let mut p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("dialogue")));
+    // under the red wipe the text is uncovered up to the wipe's left edge, as the game's letters are
+    if let Some(edge) = wipe {
+        let mut clip = p.clip_rect();
+        clip.max.x = r.x + (wide + edge) * kx;
+        p.set_clip_rect(clip);
+    }
     let id = egui::FontId::new(SIZE * ky, fonts::dialogue_family(font));
     // the fonts put their baseline at different depths below the row's top (Nunito's ascent is taller): each line sits on
     // the baseline Rubik has, so that a change of font does not move the text up or down
@@ -1094,7 +1101,7 @@ impl App {
                         }
                         // not over the settings menu: it is drawn above the picture, and the line would lie across its buttons (B-36)
                         if let (Some(text), Some(r), false) = (&vline, vrect, menu.open) {
-                            paint_dialogue(ctx, r, vwide, *portrait_left, &text.0, text.1, &settings.video.dialogue_font);
+                            paint_dialogue(ctx, r, vwide, *portrait_left, text, &settings.video.dialogue_font);
                         }
                         if corner_on {
                             let info = match stopped_msg {

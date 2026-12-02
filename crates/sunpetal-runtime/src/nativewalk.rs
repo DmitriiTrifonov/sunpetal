@@ -3,12 +3,12 @@
 //! The face turns by the game's rule; the walk motion is the game's own, asked for as its hero routine asks (`motion_after`).
 //! `walk ps2 SCENE AREA` / `walk off`.
 use crate::abi::Cpu;
-use crate::services::mem_read32;
+use crate::services::{mem_read16, mem_read32, mem_write32};
 use crate::{nativecam, session};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use sunpetal_data::ps2::export::{Area3d, Export};
-use sunpetal_data::ps2::walk::{auto_events, fast_run_allowed, walk_frame, Speeds, Walker, SELEKA, SELEKA_FAST};
+use sunpetal_data::ps2::walk::{auto_events, ds_clip_rate, fast_run_allowed, stick_speed, walk_frame, Speeds, Walker, SELEKA, SELEKA_FAST};
 
 /// The d-pad's bits in the keys word (`KEY_NAMES`: A B SELECT START RIGHT LEFT UP DOWN ...).
 const RIGHT: u32 = 1 << 4;
@@ -361,7 +361,7 @@ fn follow_turn(w: &mut Walk, map: Option<i32>, y: i32) {
     eprintln!("ps2room: lighthouse turn {:?} -> {} in {} {}: {} switches", was, turn, w.room.0, w.room.1, t.len());
 }
 
-/// The hero at `p` (x, z, export units) facing `face`: the automatic event zones walked into this frame fire their switches.
+/// The hero at `p` (x, z, export units) facing `face` in the world: the automatic event zones walked into this frame fire their switches.
 fn fire_events(w: &mut Walk, p: [f32; 2], face: f32) {
     let now = auto_events(&w.area, p, face);
     for &(zone, event) in now.iter().filter(|(z, _)| !w.inside.contains(z)) {
@@ -478,6 +478,33 @@ const WORLD: u32 = 0x0206_B460;
 /// The walk wants the walk clip (the hero moves); STOP: it has just stopped, the stand is to be asked for once.
 static WANT: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
+/// The walk clip goes by the speed of the step (K-236), and the clip frames (fx12) still to put on at the next hero tick.
+static CLIP_MATCH: AtomicBool = AtomicBool::new(true);
+static CLIP_EXTRA: AtomicI32 = AtomicI32::new(0);
+/// The most the clip's rate goes to (f32 bits; infinity: none), for the author to weigh the fast run's legs.
+static CLIP_MAX: AtomicU32 = AtomicU32::new(0x7F80_0000);
+/// The hero's motion controller (`hero+0x168`, what `0x02028BC0` hands the motion to).
+const HERO_MOTION: u32 = 0x168;
+
+/// `walkclip on [MAX]|off`: the DS walk clip by the speed of the PS2 step (its rate at most `max` times its own), or at its
+/// own rate (as before K-236).
+pub fn set_clip_match(on: bool, max: Option<f32>) {
+    CLIP_MATCH.store(on, Relaxed);
+    CLIP_MAX.store(max.unwrap_or(f32::INFINITY).to_bits(), Relaxed);
+    CLIP_EXTRA.store(0, Relaxed);
+}
+
+/// Moves the clip of the motion controller `ctrl` on by `by` (fx12 frames): +0x38 is the frame, +0xAC the clip, whose
+/// frame count is the u16 at `[clip+8]+4`; the walk loops, so the frame wraps (`0x0201F1A0` puts it back to 0 past the count).
+unsafe fn advance_clip(c: *mut Cpu, ctrl: u32, by: i32) {
+    let clip = mem_read32(c, ctrl + 0xAC);
+    let head = if clip != 0 { mem_read32(c, clip + 8) } else { 0 };
+    let n = if head != 0 { (mem_read16(c, head + 4) as i32) << 12 } else { 0 };
+    if n > 0 {
+        let f = mem_read32(c, ctrl + 0x38) as i32;
+        mem_write32(c, ctrl + 0x38, (f + by).rem_euclid(n) as u32);
+    }
+}
 
 /// After the hero routine: with the d-pad taken from the game, it never asks for the walk clip, so the walk asks in its place, as
 /// the game does every second frame while walking (live trace, C02_01: `(hero,1,1,1)` from `0x02029C6A`). Its stand branch,
@@ -503,6 +530,10 @@ unsafe extern "C" fn motion_after(c: *mut Cpu) {
     crate::call(&mut *c, SET_MOTION);
     (*c).r = keep;
     (*c).pc = pc;
+    let extra = CLIP_EXTRA.swap(0, Relaxed);
+    if walk && extra != 0 {
+        advance_clip(c, hero + HERO_MOTION, extra);
+    }
     if !walk {
         STOP.store(false, Relaxed);
     }
@@ -527,8 +558,10 @@ pub fn frame(keys: u32) -> u32 {
         let (dx, dy) = ((keys & RIGHT != 0) as i8 - (keys & LEFT != 0) as i8, (keys & DOWN != 0) as i8 - (keys & UP != 0) as i8);
         let stick = (dx * 127, dy * 127);
         if !ours {
-            w.walker = Walker { face: session::hero_angle().map_or(0.0, |a| (a & 0xFFFF) as f32 / 65536.0 * std::f32::consts::TAU), ..Walker::default() };
+            let heading = session::hero_angle().map_or(0.0, |a| (a & 0xFFFF) as f32 / 65536.0 * std::f32::consts::TAU);
+            w.walker = Walker::facing(heading, nativecam::yaw());
         }
+        let correction = w.walker.correct(stick, nativecam::yaw());
         // the game's state machine: the first frame of a walk and of a big turn stand, a turn holds the walk speed
         let fast = FAST_LET.load(Relaxed) && RUN_MODE.load(Relaxed) && fast_run_allowed(&w.area, from);
         let used = w.walker.frame_fast(stick, fast);
@@ -540,16 +573,27 @@ pub fn frame(keys: u32) -> u32 {
         if moving {
             session::hero_forget_motion();
         }
+        // the game moves the clip half a frame a frame (+1 a hero tick), drawn for the DS walk; the rest of the step's rate is ours
+        let speed = match used {
+            0 => 0.0,
+            1 => 0.25,
+            3 => SELEKA_FAST,
+            _ => stick_speed(stick, SELEKA),
+        };
+        if moving && speed > 0.0 && CLIP_MATCH.load(Relaxed) {
+            let rate = ds_clip_rate(speed).min(f32::from_bits(CLIP_MAX.load(Relaxed)));
+            CLIP_EXTRA.fetch_add((2048.0 * (rate - 1.0)).round() as i32, Relaxed);
+        }
         let to = match used {
             0 => from,
-            1 => walk_frame(&w.area, from, stick, nativecam::yaw(), Speeds { walk: 0.25, run: 0.25 }),
-            3 => walk_frame(&w.area, from, stick, nativecam::yaw(), Speeds { walk: SELEKA.walk, run: SELEKA_FAST }),
-            _ => walk_frame(&w.area, from, stick, nativecam::yaw(), Speeds { walk: SELEKA.walk, run: SELEKA.run }),
+            1 => walk_frame(&w.area, from, stick, correction, Speeds { walk: 0.25, run: 0.25 }),
+            3 => walk_frame(&w.area, from, stick, correction, Speeds { walk: SELEKA.walk, run: SELEKA_FAST }),
+            _ => walk_frame(&w.area, from, stick, correction, Speeds { walk: SELEKA.walk, run: SELEKA.run }),
         };
         let out = [(to[0] as f64 / 10.0 + sh[0]) * 4096.0, (to[1] as f64 / 10.0 + sh[1]) * 4096.0, (to[2] as f64 / 10.0 + sh[2]) * 4096.0];
         let out = [out[0].round() as i32, out[1].round() as i32, out[2].round() as i32];
         if stick != (0, 0) {
-            session::hero_set_angle((w.walker.face.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 0xFFFF);
+            session::hero_set_angle((w.walker.heading().rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 65536.0) as u32 & 0xFFFF);
         }
         if stick != (0, 0) && session::hero_teleport(out) {
             w.last = Some(to);
@@ -559,8 +603,8 @@ pub fn frame(keys: u32) -> u32 {
             w.written = Some(pos);
         }
         let at = w.last.unwrap_or(from);
-        let face = w.walker.face;
-        fire_events(w, [at[0], at[2]], face);
+        let heading = w.walker.heading();
+        fire_events(w, [at[0], at[2]], heading);
         let y = session::hero_pos().map_or(pos[1], |p| p[1]);
         follow_floor(w, session::hero_map(), y);
         follow_turn(w, session::hero_map(), y);

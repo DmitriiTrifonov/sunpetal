@@ -1,7 +1,7 @@
 //! The data builder: makes `sunpetal.data` from the player's own copies of the game.
 //!
 //!     sunpetal-build --rom GAME.nds [--disc GAME.iso] [--textures PACK.spdata] [--translation FILE.spdata]...
-//!                    [--ult-export DIR] [--out sunpetal.data] [--cache DIR] [--dump DIR] [--tools DIR] [--python python3]
+//!                    [--ult-export DIR] [--catalog catalog.tsv] [--out sunpetal.data] [--cache DIR] [--dump DIR] [--tools DIR] [--python python3]
 //!
 //! The ROM goes in as it is (the `NDS ` section). With `--disc` the PS2 disc's pictures are matched
 //! with the DS textures by `tools/build-data.py` (a quarter of an hour the first time; the result is
@@ -39,6 +39,7 @@ fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let (mut rom, mut disc, mut textures, mut out, mut cache, mut dump) = (None, None, None, PathBuf::from("sunpetal.data"), None, None);
     let mut ult_export: Option<PathBuf> = None;
+    let mut catalog: Option<PathBuf> = None;
     let (mut tools, mut python) = (PathBuf::from("tools"), "python3".to_string());
     let mut translations: Vec<PathBuf> = Vec::new();
     while let Some(a) = args.next() {
@@ -49,6 +50,7 @@ fn run() -> Result<(), String> {
             "--textures" => textures = Some(PathBuf::from(v()?)),
             "--translation" => translations.push(PathBuf::from(v()?)),
             "--ult-export" => ult_export = Some(PathBuf::from(v()?)),
+            "--catalog" => catalog = Some(PathBuf::from(v()?)),
             "--out" => out = PathBuf::from(v()?),
             "--cache" => cache = Some(PathBuf::from(v()?)),
             "--dump" => dump = Some(PathBuf::from(v()?)),
@@ -193,6 +195,14 @@ fn run() -> Result<(), String> {
     }
     if translations.is_empty() {
         say("translations: none (no --translation)");
+    }
+
+    // the resource catalog (K-141): the table tools/catalog/build.py made, checked before it goes in
+    if let Some(p) = &catalog {
+        let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {}", p.display(), e))?;
+        let cat = sunpetal_data::catalog::Catalog::parse(&text).map_err(|e| format!("{}: {}", p.display(), e))?;
+        say(&format!("catalog: {} ids from {}", cat.entries.len(), p.display()));
+        c.add(sunpetal_data::catalog::TAG, cat.pack());
     }
 
     c.set_rom(code, crc);

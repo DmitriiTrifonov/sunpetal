@@ -97,6 +97,28 @@ pub const SELEKA: Speeds = Speeds { walk: 0.25, run: 0.5 };
 /// The fast run's speed for Seleka: `FastRunSpeed` 14 times `GIG+0x20` 0.1 (`walk.md` §3).
 pub const SELEKA_FAST: f32 = 1.4;
 
+/// The DS hero's own walk, export units a frame (C02_01 live: 0.0334 DS units in every direction): the speed his walk clip,
+/// played +1 frame every second frame, is drawn for.
+pub const DS_WALK: f32 = 0.334;
+
+/// How many times faster than its own the DS walk clip goes for a step of `speed` a frame, so the feet keep to the ground
+/// (K-236: the fast run 1.4 on the clip's own rate looked like mincing steps).
+pub fn ds_clip_rate(speed: f32) -> f32 {
+    speed / DS_WALK
+}
+
+/// The speed of a step by the stick (`stick_step`'s choice): run past 120, else walk, none at rest.
+pub fn stick_speed(stick: (i8, i8), s: Speeds) -> f32 {
+    let h = (stick.0 as f32).hypot(stick.1 as f32);
+    if h == 0.0 {
+        0.0
+    } else if h > 120.0 {
+        s.run
+    } else {
+        s.walk
+    }
+}
+
 /// Whether `AutoFastRun` leaves the fast run allowed at the hero `hero` (x, y, z): every event zone that is on, with its reference point on, an
 /// event and a static condition bit 0 clear forbids it within 150 units (the plane x-z; y too when condition bit 3 is set), `walk.md` §3a.
 /// Zones whose point follows a character or a model (`refer_type` 1, 2: a joint) are not read here and do not forbid.
@@ -119,7 +141,7 @@ pub fn stick_step(stick: (i8, i8), camera_correction: f32, s: Speeds) -> [f32; 2
     if dx == 0.0 && dy == 0.0 {
         return [0.0; 2];
     }
-    let speed = if dx.hypot(dy) > 120.0 { s.run } else { s.walk };
+    let speed = stick_speed(stick, s);
     let angle = dx.atan2(dy) - std::f32::consts::PI - camera_correction;
     [speed * angle.sin(), speed * angle.cos()]
 }
@@ -138,9 +160,36 @@ pub struct Walker {
     pub turn: Option<Turn>,
     /// 0 stands, 1 walks (a turn goes on), 2 free to run, 3 the fast run (`MoveState` of the game)
     pub state: u8,
+    /// the camera's correction the stick is read by (`g_cameracorrection`), and whether the stick has rested since the start
+    pub correction: f32,
+    latched: bool,
 }
 
 impl Walker {
+    /// A walker for a hero who faces `heading` in the world while the camera's correction is `camera`.
+    pub fn facing(heading: f32, camera: f32) -> Walker {
+        Walker { face: wrap(heading - std::f32::consts::PI + camera), correction: camera, ..Walker::default() }
+    }
+
+    /// Where the hero faces in the world: the face is kept as the stick's angle and turned as the step is
+    /// (`rotY = face + π - correction`, `getObjRot`, Y-44).
+    pub fn heading(&self) -> f32 {
+        wrap(self.face + std::f32::consts::PI - self.correction)
+    }
+
+    /// The correction for this frame's step. A held stick keeps the one it was pushed with (a camera that moves does not
+    /// bend the path); a resting stick takes the camera's, and the face goes with it, so the hero does not turn (Y-21's
+    /// live probe: the change comes on release). Until the first rest the camera's is followed.
+    pub fn correct(&mut self, stick: (i8, i8), camera: f32) -> f32 {
+        let rests = stick == (0, 0);
+        if rests || !self.latched {
+            self.face = wrap(self.face + camera - self.correction);
+            self.correction = camera;
+        }
+        self.latched |= rests;
+        self.correction
+    }
+
     /// One frame for the stick; returns the state the step of this frame goes by (0 no step, 1 walk speed, 2 the stick's own).
     pub fn frame(&mut self, stick: (i8, i8)) -> u8 {
         self.frame_fast(stick, false)
@@ -477,6 +526,42 @@ mod tests {
         let r = stick_step((0, -127), 0.0, SELEKA);
         assert!((r[1] - 0.5).abs() < 1e-6);
         assert_eq!(stick_step((0, 0), 0.3, SELEKA), [0.0; 2]);
+    }
+
+    #[test]
+    fn the_ds_clip_goes_by_the_speed_of_the_step() {
+        assert!((ds_clip_rate(DS_WALK) - 1.0).abs() < 1e-6);
+        // the d-pad (127) runs 0.5: 1.5 times the clip; the fast run 1.4: about 4.2
+        assert_eq!(stick_speed((0, 127), SELEKA), SELEKA.run);
+        assert_eq!(stick_speed((0, 100), SELEKA), SELEKA.walk);
+        assert_eq!(stick_speed((0, 0), SELEKA), 0.0);
+        assert!((ds_clip_rate(SELEKA.run) - 1.497).abs() < 1e-3);
+        assert!((ds_clip_rate(SELEKA_FAST) - 4.192).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_hero_faces_where_he_goes_and_the_correction_waits_for_the_stick_to_rest() {
+        // Y-21's live straight run: stick (-109, 65), correction -1.0362 while held, -1.473 on release
+        let (stick, before, after) = ((-109i8, 65i8), -1.036_244_8f32, -1.473f32);
+        let mut w = Walker::facing(0.0, before);
+        w.correct((0, 0), before);
+        let held = w.correct(stick, after);
+        assert_eq!(held, before, "the held stick keeps its correction");
+        for _ in 0..30 {
+            w.frame(stick);
+        }
+        let step = stick_step(stick, held, SELEKA);
+        assert!(wrap(w.heading() - step[0].atan2(step[1])).abs() < 1e-5, "{} {:?}", w.heading(), step);
+        // the probe's face (stick space) before and after the release
+        assert!((w.face + 1.0331).abs() < 1e-3, "{}", w.face);
+        let heading = w.heading();
+        w.correct((0, 0), after);
+        assert!((w.face + 1.4699).abs() < 1e-3, "{}", w.face);
+        assert!(wrap(w.heading() - heading).abs() < 1e-5);
+        // before the first rest the camera is followed
+        let mut fresh = Walker::facing(1.0, 0.0);
+        assert_eq!(fresh.correct(stick, 0.5), 0.5);
+        assert!((fresh.heading() - 1.0).abs() < 1e-5);
     }
 
     #[test]

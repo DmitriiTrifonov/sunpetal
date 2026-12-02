@@ -200,6 +200,10 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             done(json!(sunpetal_runtime::nativewalk::zone_state()
                 .map(|(sc, i, hit, height, event)| json!({"room": format!("{} {}", sc, i), "hit_on": on(&hit), "height_on": on(&height), "event_on": on(&event), "camera_on": sunpetal_runtime::nativecam::camera_areas_on().map(|c| on(&c))}))))
         }
+        "walkclip" => {
+            sunpetal_runtime::nativewalk::set_clip_match(w.first() != Some(&"off"), w.get(1).and_then(|m| m.parse().ok()));
+            done(json!({}))
+        }
         "fastrun" => {
             sunpetal_runtime::nativewalk::set_fast_mode(w.first() == Some(&"on"))?;
             done(json!({"move_state": sunpetal_runtime::nativewalk::move_state()}))

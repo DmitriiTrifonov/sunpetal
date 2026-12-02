@@ -66,6 +66,9 @@ const NOTICE_END_VBLANKS: u64 = 215;
 /// takes no input before it (A, START and the stylus change nothing), so a click races through them.
 const LOGOS_END_VBLANKS: u64 = 580;
 
+/// A dialogue line for the window: its text, the panel's middle and the left edge of the wipe over it (DS pixels).
+pub type Line = (String, Option<f32>, Option<f32>);
+
 pub struct Shared {
     pub input: Mutex<Input>,
     /// The latest picture: its scale, then both screens, RGBA, the upper first.
@@ -113,7 +116,7 @@ pub struct Shared {
     /// A dialogue box is on the screen (set by the emulation each frame).
     pub dialogue: AtomicBool,
     /// The text of the dialogue line the game has begun to draw (set with the picture, `None` when the window shows none).
-    pub dialogue_text: Mutex<Option<(String, Option<f32>)>>,
+    pub dialogue_text: Mutex<Option<Line>>,
     /// The script file the game read last (`nds::script_scene`, e.g. `C19_01`): the window's START policy goes by it (`start.rs`).
     pub scene: Mutex<Option<String>>,
     /// The window draws the dialogue text itself (set by the window each frame): the game's raster text is hidden.
@@ -548,10 +551,10 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             let rendered_hidden = hide_now;
             hide_now = shared.crisp_text.load(Ordering::Relaxed) && dialogue.as_ref().is_some_and(|d| d.coming);
             nds::hide_dialogue_raster(hide_now);
-            // the wipe that opens and closes the panel covers the text in the game; ours waits for it to pass
+            // the wipe that opens and closes the panel covers the text in the game; ours is shown up to its left edge
             let lines = dialogue.as_ref().map_or(1, |d| d.text.split('\n').count());
-            let wiped = crate::layout::wipe_over_block(picture.0, &picture.1, middle.unwrap_or(168.0), lines);
-            let dialogue_line = dialogue.filter(|d| d.drawn && rendered_hidden && !wiped).map(|d| (d.text, middle));
+            let edge = crate::layout::wipe_edge_over_block(picture.0, &picture.1, middle.unwrap_or(168.0), lines);
+            let dialogue_line = dialogue.filter(|d| d.drawn && rendered_hidden).map(|d| (d.text, middle, edge));
             if skipping {
                 let print = fingerprint(&picture.1);
                 still = if print == last_print { still + 1 } else { 0 };

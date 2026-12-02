@@ -453,9 +453,9 @@ pub fn boot(cfg: Config) -> Result<(), String> {
         if let Some(dir) = n.cfg.texture_pack.clone() {
             n.load_pack(&dir)?;
         }
-        if let Some(dir) = n.cfg.pack_2d.clone() {
-            n.gpu.pack = Some(std::sync::Arc::new(pack2d::Pack2d::load(&dir)?));
-        }
+        let pack = n.cfg.pack_2d.as_deref().map(pack2d::Pack2d::load).transpose()?;
+        let data = [n.cfg.pack_2d.as_deref(), n.cfg.texture_pack.as_deref()];
+        n.gpu.pack = pack2d::with_mods(pack, &data)?.map(std::sync::Arc::new);
         n.cart_open()?;
         n.mmio_reset();
         n.spi_reset();
@@ -1140,10 +1140,9 @@ pub fn set_texture_pack(path: Option<&std::path::Path>) -> Result<(), String> {
 /// Sets (or, with `None`, drops) the 2D pack (a folder of pictures named as `dump_2d` names them); how many
 /// pictures it holds. Takes effect with the next frame drawn.
 pub fn set_pack_2d(path: Option<&std::path::Path>) -> Result<usize, String> {
-    let pack = match path {
-        Some(p) => Some(std::sync::Arc::new(pack2d::Pack2d::load(p)?)),
-        None => None,
-    };
+    let texture_pack = nds(|d| d.cfg.texture_pack.clone());
+    let pack = path.map(pack2d::Pack2d::load).transpose()?;
+    let pack = pack2d::with_mods(pack, &[path, texture_pack.as_deref()])?.map(std::sync::Arc::new);
     let n = pack.as_ref().map_or(0, |p| p.len());
     nds(|d| {
         // a new 2D pack ends the comparison with the originals: the 3D pack set aside comes back
