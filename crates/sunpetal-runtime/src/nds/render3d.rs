@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// A polygon's vertex after clipping.
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub(super) struct GxVertex {
     /// Clip coordinates (20.12), after clipping.
     pub x: i32,
@@ -45,7 +45,7 @@ pub(super) struct GxVertex {
     pub t: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct GxPoly {
     /// Its vertices in the frame's list.
     pub first: u32,

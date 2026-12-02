@@ -240,6 +240,16 @@ pub fn frame_models() -> Vec<(Option<super::modelsrc::ModelAt>, u32, u8, [i32; 1
     super::nds(|n| n.frame_models())
 }
 
+/// The rendered frame's 3D stream in pieces (Э4.2.2; empty unless `scene::set_capture` was on while it was built).
+pub fn frame_stream() -> Vec<crate::scene::Piece> {
+    super::nds(|n| n.frame_stream())
+}
+
+/// Э4.2.3: the rendered frame's lists replayed one by one with their saved state (needs the capture on).
+pub fn replay_frame() -> crate::scene::Replay {
+    super::nds(|n| n.replay_frame())
+}
+
 /// `len` bytes of ARM9 memory at `addr`, if all of them are memory.
 pub fn peek(addr: u32, len: usize) -> Option<Vec<u8>> {
     if (0x0400_0000..0x0800_0000).contains(&addr) {

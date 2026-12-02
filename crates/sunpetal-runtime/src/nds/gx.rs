@@ -180,6 +180,17 @@ struct Lists {
     /// the polygons it gave (`modelsrc.rs`) and the matrix-stack slot of the last MTX_RESTORE before it (the
     /// bone of a skinned part: 255 before any) and the position matrix at its first BEGIN_VTXS. A run of batches from one address and slot is one entry.
     srcs: Vec<(u32, u32, u8, Mtx)>,
+    /// The stream in pieces while the scene frame's capture is on (Э4.2.2, `scene::Piece`).
+    #[cfg(feature = "debug-tools")]
+    segs: Vec<crate::scene::Piece>,
+}
+
+/// A polygon of `l` as text, bit for bit: everything but its place in the list, and its vertices (Э4.2.3).
+#[cfg(feature = "debug-tools")]
+fn poly_key(l: &Lists, i: usize) -> String {
+    let p = l.polys[i];
+    let v = &l.verts[p.first as usize..(p.first + p.n) as usize];
+    format!("{:?}", (p.n, p.attr, p.tex, p.pal, p.translucent, p.sortkey, v))
 }
 
 struct Queued {
@@ -731,6 +742,59 @@ pub(super) struct Gx {
     port_params: Vec<[u32; 32]>,
     pos_result: [i32; 4],
     vec_result: [i16; 3],
+    /// Э4.2.4: the stream's pieces that came while a swap waited (they are the next frame's), the engine's state
+    /// as the frame being built began and as the next will, the engine being one that rebuilds a frame, and the
+    /// frames rebuilt and those that came out other than the stream's.
+    #[cfg(feature = "debug-tools")]
+    pend_segs: Vec<crate::scene::Piece>,
+    #[cfg(feature = "debug-tools")]
+    frame_start: Option<Box<Gx>>,
+    #[cfg(feature = "debug-tools")]
+    next_start: Option<Box<Gx>>,
+    #[cfg(feature = "debug-tools")]
+    replaying: bool,
+    #[cfg(feature = "debug-tools")]
+    scene_seen: u64,
+    #[cfg(feature = "debug-tools")]
+    scene_differ: u64,
+    /// Э4.2.5: the batches of a frame being rebuilt; the words to tell the next one by (a Raw piece's BEGIN); the
+    /// Raw piece's BEGIN whose words are being gathered (the next frame's piece list, the piece, the BEGIN).
+    #[cfg(feature = "debug-tools")]
+    batches: Vec<SceneBatch>,
+    #[cfg(feature = "debug-tools")]
+    next_words: Option<Vec<u32>>,
+    #[cfg(feature = "debug-tools")]
+    cap_begin: Option<(bool, usize, usize)>,
+}
+
+/// A batch of a rebuilt frame (Э4.2.5): where its BEGIN_VTXS came from by DMA (0: the code's), or the words that
+/// followed it; its first polygon, the clip matrix and the polygon attributes at its start.
+#[cfg(feature = "debug-tools")]
+struct SceneBatch {
+    src: u32,
+    words: Option<Vec<u32>>,
+    poly: usize,
+    m: Mtx,
+    attr: u32,
+}
+
+/// Э4.2.4: what a frame's commands act on — matrices, stacks, vertex and material state, lights, the strip so far,
+/// the FIFO's decoder — from `a` to `b`; the lists and everything about replacements stay.
+#[cfg(feature = "debug-tools")]
+fn copy_state(a: &Gx, b: &mut Gx) {
+    b.regs.clone_from(&a.regs);
+    (b.mtx_proj, b.mtx_pos, b.mtx_vec, b.mtx_tex, b.mtx_clip, b.clip_dirty) = (a.mtx_proj, a.mtx_pos, a.mtx_vec, a.mtx_tex, a.mtx_clip, a.clip_dirty);
+    (b.stk_proj, b.stk_tex, b.stk_pos, b.stk_vec) = (a.stk_proj, a.stk_tex, a.stk_pos, a.stk_vec);
+    (b.sp_proj, b.sp_tex, b.sp_pos, b.last_restore, b.mtx_mode, b.stat) = (a.sp_proj, a.sp_tex, a.sp_pos, a.last_restore, a.mtx_mode, a.stat);
+    (b.vtx, b.raw_tc, b.tc, b.normal, b.vcolor) = (a.vtx, a.raw_tc, a.tc, a.normal, a.vcolor);
+    (b.attr_pending, b.attr, b.tex_param, b.pltt_base, b.prim) = (a.attr_pending, a.attr, a.tex_param, a.pltt_base, a.prim);
+    (b.viewport, b.wide) = (a.viewport, a.wide);
+    (b.light_vec, b.light_col, b.diffuse, b.ambient, b.specular, b.emission) = (a.light_vec, a.light_col, a.diffuse, a.ambient, a.specular, a.emission);
+    (b.shine_table_on, b.shine_table) = (a.shine_table_on, a.shine_table);
+    (b.strip, b.nstrip, b.strip_count) = (a.strip, a.nstrip, a.strip_count);
+    (b.cmds, b.ncmds, b.cur, b.need, b.got, b.params) = (a.cmds, a.ncmds, a.cur, a.need, a.got, a.params);
+    b.port_got.clone_from(&a.port_got);
+    b.port_params.clone_from(&a.port_params);
 }
 
 impl Gx {
@@ -739,8 +803,20 @@ impl Gx {
     }
 
     pub(super) fn new() -> Gx {
+        let mut g = Gx::bare();
+        g.swap = ModelSwap::from_env();
+        g.ult = Ult::from_env();
+        #[cfg(feature = "debug-tools")]
+        {
+            g.trace = Trace::from_env();
+        }
+        g
+    }
+
+    /// A 3D engine with nothing read from the environment: no model swap, no replacements, no trace.
+    fn bare() -> Gx {
         Gx {
-            swap: ModelSwap::from_env(),
+            swap: None,
             swap_skip: false,
             swap_hide_r: Vec::new(),
             swap_at_r: None,
@@ -751,7 +827,7 @@ impl Gx {
             swap_gen: u64::MAX,
             swap_count: Default::default(),
             swap_mtime: None,
-            ult: Ult::from_env(),
+            ult: Vec::new(),
             ult_on: true,
             files: Default::default(),
             ult_open: None,
@@ -762,7 +838,7 @@ impl Gx {
             unbounded: false,
             ult_pend: None,
             #[cfg(feature = "debug-tools")]
-            trace: Trace::from_env(),
+            trace: None,
             regs: vec![0; 0x400],
             mtx_proj: IDENTITY,
             mtx_pos: IDENTITY,
@@ -823,6 +899,34 @@ impl Gx {
             port_params: vec![[0; 32]; 0x80],
             pos_result: [0; 4],
             vec_result: [0; 3],
+            #[cfg(feature = "debug-tools")]
+            pend_segs: Vec::new(),
+            #[cfg(feature = "debug-tools")]
+            frame_start: None,
+            #[cfg(feature = "debug-tools")]
+            next_start: None,
+            #[cfg(feature = "debug-tools")]
+            replaying: false,
+            #[cfg(feature = "debug-tools")]
+            scene_seen: 0,
+            #[cfg(feature = "debug-tools")]
+            scene_differ: 0,
+            #[cfg(feature = "debug-tools")]
+            batches: Vec::new(),
+            #[cfg(feature = "debug-tools")]
+            next_words: None,
+            #[cfg(feature = "debug-tools")]
+            cap_begin: None,
+        }
+    }
+
+    /// Where the stream's next piece goes: the next frame's while a swap waits (Э4.2.4).
+    #[cfg(feature = "debug-tools")]
+    fn segs_mut(&mut self) -> &mut Vec<crate::scene::Piece> {
+        if self.swap_pending {
+            &mut self.pend_segs
+        } else {
+            &mut self.build.segs
         }
     }
 
@@ -1130,6 +1234,11 @@ impl Nds {
     /// BEGIN_VTXS: is the batch a replaced model's?
     fn ult_begin(&mut self) {
         if self.gx.ult.is_empty() {
+            return;
+        }
+        // Э4.2.5: the frame rebuilt from the scene's stream tells its batches itself (`scene_ult`)
+        #[cfg(feature = "debug-tools")]
+        if crate::scene::render_mode() == crate::scene::RenderMode::On {
             return;
         }
         self.ult_pend_close();
@@ -1752,6 +1861,13 @@ impl Nds {
                 g.strip_count = 0;
                 self.swap_begin();
                 self.ult_begin();
+                #[cfg(feature = "debug-tools")]
+                if self.gx.replaying {
+                    let g = &mut self.gx;
+                    g.update_clip();
+                    let b = SceneBatch { src: g.cmd_src, words: g.next_words.take(), poly: g.build.polys.len(), m: g.mtx_clip, attr: g.attr_pending };
+                    g.batches.push(b);
+                }
             }
             0x41 => {} // END_VTXS: nothing on the DS either
             0x50 => {
@@ -1780,6 +1896,12 @@ impl Nds {
                             }
                         }
                     }
+                }
+                #[cfg(feature = "debug-tools")]
+                if !self.gx.replaying && crate::scene::render_mode() != crate::scene::RenderMode::Off {
+                    let mut s = Box::new(Gx::bare());
+                    copy_state(&self.gx, &mut s);
+                    self.gx.next_start = Some(s);
                 }
                 self.gx.swap_pending = true;
                 self.gx.swap_param = p[0];
@@ -1819,7 +1941,212 @@ impl Nds {
     }
 
     /// A whole command: now, or behind a swap.
+    /// The scene frame's state at a display list's first word (Э4.2.2).
+    #[cfg(feature = "debug-tools")]
+    fn batch_state(&self) -> crate::scene::BatchState {
+        let g = &self.gx;
+        crate::scene::BatchState {
+            mtx_mode: g.mtx_mode,
+            proj: g.mtx_proj,
+            pos: g.mtx_pos,
+            vec: g.mtx_vec,
+            tex: g.mtx_tex,
+            stk_pos: g.stk_pos.to_vec(),
+            stk_vec: g.stk_vec.to_vec(),
+            sp_pos: g.sp_pos,
+            attr: g.attr_pending,
+            tex_param: g.tex_param,
+            pltt_base: g.pltt_base,
+            material: [g.diffuse, g.ambient, g.specular, g.emission],
+            color: g.vcolor,
+            light_vec: g.light_vec,
+            light_col: g.light_col,
+            shine_table_on: g.shine_table_on,
+            vtx: g.vtx,
+            normal: g.normal,
+            raw_tc: g.raw_tc,
+            tc: g.tc,
+        }
+    }
+
+    /// Э4.2.4 (`SUNPETAL_SCENE_RENDER`): the frame built so far, built again from its stream — the engine's state as
+    /// the frame began, then the pieces in order (a list's words, the code's commands as they are) — in a blank
+    /// engine. `1`: the frame's lists are the rebuilt ones; `check`: only compared, the differences counted.
+    #[cfg(feature = "debug-tools")]
+    fn scene_render(&mut self) {
+        use crate::scene::{Piece, RenderMode};
+        let mode = crate::scene::render_mode();
+        if mode == RenderMode::Off {
+            return;
+        }
+        let Some(start) = self.gx.frame_start.take() else { return };
+        let segs = std::mem::take(&mut self.gx.build.segs);
+        let mut g = Gx::bare();
+        copy_state(&start, &mut g);
+        g.replaying = true;
+        let running = std::mem::replace(&mut self.gx, g);
+        for p in &segs {
+            match p {
+                Piece::Raw { cmds, begins, .. } => {
+                    let mut k = 0;
+                    for (c, ps) in cmds {
+                        if *c == 0x50 {
+                            continue; // the swap: the frame's end, not part of it
+                        }
+                        if *c == 0x40 {
+                            self.gx.next_words = begins.get(k).cloned();
+                            k += 1;
+                        }
+                        let mut a = [0u32; 32];
+                        a[..ps.len()].copy_from_slice(ps);
+                        self.gx.cmd_src = 0;
+                        self.gx_exec(*c as u32, &a);
+                    }
+                }
+                Piece::List { start, data, .. } => {
+                    self.gx.next_words = None;
+                    for (i, &w) in data.iter().enumerate() {
+                        self.gx.dl_src = start + 4 * i as u32;
+                        self.gx_fifo_word(w);
+                    }
+                    self.gx.dl_src = 0;
+                }
+            }
+        }
+        let built = std::mem::take(&mut self.gx.build);
+        let batches = std::mem::take(&mut self.gx.batches);
+        self.gx = running;
+        let g = &mut self.gx;
+        g.build.segs = segs;
+        g.scene_seen += 1;
+        if built.polys != g.build.polys || built.verts != g.build.verts || built.nverts_ds != g.build.nverts_ds {
+            g.scene_differ += 1;
+            if g.scene_differ <= 10 {
+                eprintln!(
+                    "scene render: frame {} differs: polygons {} (stream {}), vertices {} (stream {})",
+                    g.swaps,
+                    built.polys.len(),
+                    g.build.polys.len(),
+                    built.verts.len(),
+                    g.build.verts.len()
+                );
+            }
+        }
+        if g.scene_seen.is_multiple_of(5000) {
+            eprintln!("scene render: {} frames, {} differ", g.scene_seen, g.scene_differ);
+        }
+        if mode == RenderMode::On {
+            (g.build.verts, g.build.polys, g.build.nverts_ds) = (built.verts, built.polys, built.nverts_ds);
+            self.scene_ult(&batches);
+        }
+    }
+
+    /// Э4.2.5: the replaced models' batches of the rebuilt frame, told by the scene's pieces — a list from a file by
+    /// its address, a short list the code copied by its words — and not as the stream goes (`ult_begin`): the
+    /// polygons to take out and the matrices the replacements are drawn through (`ult_swap`, `ult_apply`).
+    #[cfg(feature = "debug-tools")]
+    fn scene_ult(&mut self, batches: &[SceneBatch]) {
+        if self.gx.ult.is_empty() {
+            return;
+        }
+        let (now, total) = (self.gx.swaps, self.gx.build.polys.len());
+        let mut files = std::mem::take(&mut self.gx.files);
+        for (i, b) in batches.iter().enumerate() {
+            let end = batches.get(i + 1).map_or(total, |n| n.poly);
+            let hit = match (&b.words, b.src) {
+                (_, src) if src != 0 => self.model_of(&mut files, src, now),
+                (Some(w), _) if end > b.poly => self.model_by_words(&mut files, w, now),
+                _ => None,
+            };
+            let Some((u, mesh)) = hit.and_then(|(fi, mesh)| self.gx.ult_of(&mut files, fi).map(|u| (u, mesh))) else { continue };
+            let g = &mut self.gx;
+            if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
+                continue;
+            }
+            let k = g.ult_seen_at(u, mesh, b.m, b.attr);
+            if end > b.poly {
+                g.ult_hide.push((b.poly, end));
+                g.ult_seen[k].4 += end - b.poly;
+            }
+        }
+        self.gx.files = files;
+    }
+
+    /// Э4.2.3: the polygons `words` give alone, sent to a blank 3D engine set to `s` (the rest of the engine's
+    /// setup — view, registers, shine table — is the running one's). Each as `poly_key` gives it.
+    #[cfg(feature = "debug-tools")]
+    fn replay_list(&mut self, words: &[u32], s: &crate::scene::BatchState) -> Vec<String> {
+        let mut g = Gx::bare();
+        g.wide = self.gx.wide;
+        g.viewport = self.gx.viewport;
+        g.regs = self.gx.regs.clone();
+        g.shine_table = self.gx.shine_table;
+        g.mtx_mode = s.mtx_mode;
+        (g.mtx_proj, g.mtx_pos, g.mtx_vec, g.mtx_tex) = (s.proj, s.pos, s.vec, s.tex);
+        g.stk_pos.copy_from_slice(&s.stk_pos);
+        g.stk_vec.copy_from_slice(&s.stk_vec);
+        g.sp_pos = s.sp_pos;
+        (g.attr_pending, g.tex_param, g.pltt_base) = (s.attr, s.tex_param, s.pltt_base);
+        [g.diffuse, g.ambient, g.specular, g.emission] = s.material;
+        g.vcolor = s.color;
+        (g.light_vec, g.light_col, g.shine_table_on) = (s.light_vec, s.light_col, s.shine_table_on);
+        (g.vtx, g.normal, g.raw_tc, g.tc) = (s.vtx, s.normal, s.raw_tc, s.tc);
+        let running = std::mem::replace(&mut self.gx, g);
+        for &w in words {
+            self.gx_fifo_word(w);
+        }
+        let out = (0..self.gx.build.polys.len()).map(|i| poly_key(&self.gx.build, i)).collect();
+        self.gx = running;
+        out
+    }
+
+    /// Э4.2.3: every list of the rendered frame's stream replayed alone, against the polygons it gave in the stream.
+    #[cfg(feature = "debug-tools")]
+    pub(crate) fn replay_frame(&mut self) -> crate::scene::Replay {
+        use crate::scene::Piece;
+        let segs = self.gx.render.segs.clone();
+        let total = self.gx.render.polys.len();
+        let ends: Vec<usize> = segs.iter().skip(1).map(|p| p.polys() as usize).chain([total]).collect();
+        let mut r = crate::scene::Replay { polys: total, ..Default::default() };
+        for (p, end) in segs.iter().zip(ends) {
+            let Piece::List { start, words, state, polys, .. } = p else { continue };
+            let want: Vec<String> = (*polys as usize..end.min(total)).map(|i| poly_key(&self.gx.render, i)).collect();
+            let list: Vec<u32> = (0..*words).map(|i| self.rd(9, start + 4 * i, 4)).collect();
+            let got = self.replay_list(&list, state);
+            r.lists += 1;
+            r.list_polys += want.len();
+            if got == want {
+                r.same += 1;
+                r.same_polys += want.len();
+            } else {
+                let at = got.iter().zip(&want).position(|(a, b)| a != b).unwrap_or(got.len().min(want.len()));
+                r.differ.push((*start, want.len(), got.len(), at));
+            }
+        }
+        r
+    }
+
     fn gx_command(&mut self, cmd: u32, p: &[u32]) {
+        #[cfg(feature = "debug-tools")]
+        if self.gx.dl_src == 0 && !self.gx.replaying && crate::scene::capturing() {
+            let n = if cmd < 0x80 { PARAMS[cmd as usize] as usize } else { 0 };
+            let polys = if self.gx.swap_pending { 0 } else { self.gx.build.polys.len() as u32 };
+            let segs = self.gx.segs_mut();
+            if !matches!(segs.last(), Some(crate::scene::Piece::Raw { .. })) {
+                segs.push(crate::scene::Piece::Raw { cmds: Vec::new(), polys, begins: Vec::new() });
+            }
+            let at = segs.len() - 1;
+            if let Some(crate::scene::Piece::Raw { cmds, begins, .. }) = segs.last_mut() {
+                cmds.push((cmd as u8, p[..n].to_vec()));
+                if cmd == 0x40 {
+                    begins.push(Vec::new());
+                    let b = begins.len() - 1;
+                    self.gx.cap_begin = Some((self.gx.swap_pending, at, b));
+                }
+            }
+        } else if cmd == 0x40 {
+            self.gx.cap_begin = None;
+        }
         if self.gx.swap_pending {
             let n = if cmd < 0x80 { PARAMS[cmd as usize] as usize } else { 0 };
             self.gx.queue.push_back(Queued { cmd, p: p[..n].to_vec(), src: self.gx.dl_src });
@@ -1830,6 +2157,30 @@ impl Nds {
     }
 
     fn gx_fifo_word(&mut self, v: u32) {
+        #[cfg(feature = "debug-tools")]
+        if let Some((pend, at, b)) = self.gx.cap_begin {
+            let segs = if pend { &mut self.gx.pend_segs } else { &mut self.gx.build.segs };
+            if let Some(crate::scene::Piece::Raw { begins, .. }) = segs.get_mut(at) {
+                if begins[b].len() < 6 {
+                    begins[b].push(v);
+                }
+            }
+        }
+        #[cfg(feature = "debug-tools")]
+        if self.gx.dl_src != 0 && !self.gx.replaying && crate::scene::capturing() {
+            let src = self.gx.dl_src;
+            match self.gx.segs_mut().last_mut() {
+                Some(crate::scene::Piece::List { start, words, data, .. }) if *start + 4 * *words == src => {
+                    *words += 1;
+                    data.push(v);
+                }
+                _ => {
+                    let state = Box::new(self.batch_state());
+                    let polys = if self.gx.swap_pending { 0 } else { self.gx.build.polys.len() as u32 };
+                    self.gx.segs_mut().push(crate::scene::Piece::List { start: src, words: 1, model: None, state, polys, data: vec![v] });
+                }
+            }
+        }
         if let Some(p) = &mut self.gx.ult_pend {
             if p.words.len() < 6 {
                 p.words.push(v);
@@ -2007,6 +2358,8 @@ impl Nds {
         }
         let g = &mut self.gx;
         g.swap_pending = false;
+        #[cfg(feature = "debug-tools")]
+        self.scene_render();
         // the swapped batches of the frame that goes to the rendering engine
         self.ult_swap();
         let g = &mut self.gx;
@@ -2019,6 +2372,12 @@ impl Nds {
         });
         std::mem::swap(&mut g.render, &mut g.build);
         g.build = Lists::default();
+        #[cfg(feature = "debug-tools")]
+        {
+            g.build.segs = std::mem::take(&mut g.pend_segs);
+            g.frame_start = g.next_start.take();
+            g.cap_begin = None;
+        }
         g.render_manual = g.swap_param & 1 != 0;
         g.render_wbuf = g.swap_param & 2 != 0;
         g.swaps += 1;
@@ -2280,6 +2639,20 @@ impl Nds {
     /// The key of a replacement model's picture, by the PLTT_BASE its polygons carry (`ULT_PAL`).
     pub(super) fn ult_key(&self, tex: u32, pal: u32) -> Option<super::render3d::TexKey> {
         self.gx.ult.iter().flat_map(|u| &u.parts).find(|p| p.pal == pal && p.tex == tex).and_then(|p| p.key)
+    }
+
+    /// The rendered frame's stream (Э4.2.2), its lists named by the model file they come from.
+    #[cfg(feature = "debug-tools")]
+    pub(crate) fn frame_stream(&mut self) -> Vec<crate::scene::Piece> {
+        let mut segs = self.gx.render.segs.clone();
+        let starts: Vec<u32> = segs.iter().filter_map(|p| if let crate::scene::Piece::List { start, .. } = p { Some(*start) } else { None }).collect();
+        let mut at = self.models_at(&starts).into_iter();
+        for p in &mut segs {
+            if let crate::scene::Piece::List { model, .. } = p {
+                *model = at.next().flatten().map(|m| (m.model, m.mesh_name));
+            }
+        }
+        segs
     }
 
     /// The frame being drawn: each run of batches' model and mesh (`None`: not out of a model file) and its polygons.

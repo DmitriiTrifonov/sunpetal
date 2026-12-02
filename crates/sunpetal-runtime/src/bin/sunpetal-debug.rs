@@ -288,11 +288,33 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             let wide = sunpetal_runtime::nds::screenshot_wide(std::path::Path::new(w.first().ok_or("shotwide FILE")?))?;
             done(json!({"wide": wide}))
         }
+        "replay" => {
+            // Э4.2.3: the rendered frame's lists replayed alone with their saved state (after `frame capture`)
+            let r = debug::replay_frame();
+            let differ: Vec<_> = r.differ.iter().take(20).map(|d| json!({"list": format!("{:08X}", d.0), "stream": d.1, "replay": d.2, "first_diff": d.3})).collect();
+            done(json!({"replay": {"polys": r.polys, "list_polys": r.list_polys, "same_polys": r.same_polys, "lists": r.lists, "same": r.same, "differ": differ}}))
+        }
         "frame" => {
             // the frame as the game gave it: camera and models (K-228); `hash` is equal for equal frames
+            // `frame capture`: the stream's pieces too, from the next frame on (Э4.2.2)
+            if w.first() == Some(&"capture") {
+                sunpetal_runtime::scene::set_capture(true);
+            }
             let f = sunpetal_runtime::scene::SceneFrame::capture();
             let items: Vec<_> = f.items.iter().map(|i| json!({"model": i.model, "mesh": i.mesh, "slot": i.slot, "polys": i.polys})).collect();
-            done(json!({"hash": format!("{:016x}", f.hash()), "view": f.view, "proj": f.proj, "named_polys": f.named_polys(), "items": items}))
+            let (lists, named, raw, words, cmds) = f.stream_counts();
+            let pieces: Vec<_> = f
+                .stream
+                .iter()
+                .map(|p| match p {
+                    sunpetal_runtime::scene::Piece::List { start, words, model, state, .. } => {
+                        json!({"list": format!("{:08X}", start), "words": words, "model": model, "attr": format!("{:08X}", state.attr), "tex": format!("{:08X}", state.tex_param)})
+                    }
+                    sunpetal_runtime::scene::Piece::Raw { cmds, .. } => json!({"raw": cmds.len()}),
+                })
+                .collect();
+            let stream = json!({"lists": lists, "named": named, "raw": raw, "list_words": words, "raw_cmds": cmds, "pieces": pieces});
+            done(json!({"hash": format!("{:016x}", f.hash()), "view": f.view, "proj": f.proj, "named_polys": f.named_polys(), "items": items, "stream": stream}))
         }
         "cam" if w.first() == Some(&"ps2follow") => {
             // cam ps2follow SCENE RECORD [PATH]: the camera of that room (record = the room's index in rooms.tsv) after the hero: the path from
