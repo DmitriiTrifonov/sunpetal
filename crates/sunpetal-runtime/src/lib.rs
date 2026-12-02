@@ -19,6 +19,7 @@ pub mod nativeend;
 pub mod nativeflag;
 pub mod nativeinput;
 pub mod nativeload;
+pub mod nativemath;
 pub mod nativeroom;
 pub mod nativestep;
 pub mod nativethin;

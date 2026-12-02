@@ -363,7 +363,11 @@ pub fn adjust(m: &M, yaw: f64, pitch: f64, mv: [i64; 3]) -> M {
     out
 }
 
-unsafe extern "C" fn after(c: *mut Cpu) {
+/// Whether the hook is in (`install`): a native `MTX_LookAt` (`nativemath`) runs it itself, the after-hook of a
+/// replaced function does not fire.
+pub(crate) static HOOKED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) unsafe extern "C" fn after(c: *mut Cpu) {
     let lr = (*c).pc & !1;
     if !ON.load(Relaxed) || !SCENE_CALL.contains(&lr) {
         return;
@@ -400,6 +404,7 @@ unsafe extern "C" fn after(c: *mut Cpu) {
 }
 
 pub fn install() {
+    HOOKED.store(true, Relaxed);
     crate::machine(|m| m.after_fn(9, LOOKAT, after));
 }
 

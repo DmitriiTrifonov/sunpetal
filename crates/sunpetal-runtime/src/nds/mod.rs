@@ -499,6 +499,10 @@ pub fn boot(cfg: Config) -> Result<(), String> {
         crate::nativeend::install();
         note("native script END: scene teardown");
     }
+    if crate::nativemath::wanted() {
+        crate::nativemath::install();
+        note("native math: dot, cross, normalize, LookAt, projection");
+    }
     if crate::nativechar::wanted() {
         crate::nativechar::install();
         note("native characters: finder, SETCHARPOS, SETDIRECTION, SETMOTION");

@@ -1,5 +1,5 @@
 #!/bin/bash
-# паритет «всё нативное вместе»: SUNPETAL_NATIVE=1 против ARM по сценам (docs/native-scenes.csv), FRAMES кадров (по умолчанию 1500),
+# паритет «всё нативное вместе»: SUNPETAL_NATIVE=1 (или NATIVE_ENV="SUNPETAL_NATIVE_MATH=1" — один модуль) против ARM по сценам (docs/native-scenes.csv), FRAMES кадров (по умолчанию 1500),
 # 10 процессов (TIMEOUT=секунд на запуск, по умолчанию 300; KEEP=1 — не стирать прежние результаты); сводка в build/native_all.txt, расхождения — build/nat_all/*.res. SCENES="C02_01 C05_01" — только эти.
 cd /Users/comanche_ak/Developer/games/sunpetal
 mkdir -p build/nat_all; [ -n "$KEEP" ] || rm -rf build/nat_all; mkdir -p build/nat_all; rm -f build/native_all.done build/native_all.txt
@@ -9,7 +9,7 @@ one() {
   s=$1
   for m in arm native; do
     cp build/full100.sav build/nat_all/$s.$m.sav
-    if [ $m = native ]; then E="SUNPETAL_NATIVE=1"; else E="X=1"; fi
+    if [ $m = native ]; then E="${NATIVE_ENV:-SUNPETAL_NATIVE=1}"; else E="X=1"; fi
     printf "goto $s\ndialogref $FRAMES build/nat_all/$s.$m.tsv\n" | env $E timeout ${TIMEOUT:-300} target/release/sunpetal-debug "$ROM" --save build/nat_all/$s.$m.sav --repl >/dev/null 2>&1
     rm -f build/nat_all/$s.$m.sav build/nat_all/$s.$m.sav.lock
   done
