@@ -571,7 +571,7 @@ impl App {
         }
         if s.video.fullscreen != a.video.fullscreen {
             if let Some(w) = &self.window {
-                w.set_fullscreen(s.video.fullscreen.then(|| Fullscreen::Borderless(None)));
+                w.set_fullscreen(s.video.fullscreen.then_some(Fullscreen::Borderless(None)));
             }
         }
         if let Some(r) = &self.ring {

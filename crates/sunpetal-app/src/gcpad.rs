@@ -29,6 +29,7 @@ pub const BUTTONS: [Button; 17] = [
 /// The face buttons for GameController's buttonA, B, X, Y. It names them by place on most pads (A bottom, as gilrs's
 /// South), but by label on Nintendo's (the Switch Pro's A is the right one, B the bottom one): checked on a live
 /// Switch Pro, 2026-11-26 — B (bottom) came as buttonB and advanced the text.
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
 pub fn faces(category: &str) -> [Button; 4] {
     let nintendo = ["Switch", "Joy-Con", "Nintendo"].iter().any(|n| category.contains(n));
     if nintendo {
