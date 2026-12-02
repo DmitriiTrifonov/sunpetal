@@ -7,11 +7,17 @@
 //!
 //! [pictures]
 //! "ui.case.jack" = "jack.png" # the file, relative to the folder
+//!
+//! [textures]                  # 3D textures (К4.6.3)
+//! "tex.A46_00.bg_402r_001" = "wall.png"
+//!
+//! [models]                    # replacement models, SPM2 (К4.6.4.2)
+//! "map.A46" = "room.spm"
 //! ```
 //!
-//! `pictures` turns the ids into (2D key, file) pairs, the same pairs a 2D pack's manifest gives, by the catalog.
-//! Only 2D pictures and labels for now, and only ids whose keys are one size (one picture fits each); an id made of
-//! sprites of several sizes waits for its cut (К4.5).
+//! `pictures` turns the ids into (2D key, file) pairs, the same pairs a 2D pack's manifest gives, by the catalog;
+//! `textures` into (texture pack key, file). 2D: only ids whose keys are one size (one picture fits each); an id made
+//! of sprites of several sizes waits for its cut (К4.5).
 use crate::catalog::Catalog;
 use std::path::{Path, PathBuf};
 
@@ -24,6 +30,10 @@ pub struct Mod {
     pub name: String,
     /// (catalog id, picture file) in the file's order.
     pub pictures: Vec<(String, PathBuf)>,
+    /// (catalog id of a 3D texture, picture file).
+    pub textures: Vec<(String, PathBuf)>,
+    /// (catalog id of a model, SPM2 file).
+    pub models: Vec<(String, PathBuf)>,
 }
 
 /// Reads `mod.toml` of `dir`. Unknown tables and keys are errors, so a typo is not passed over.
@@ -35,7 +45,8 @@ pub fn read(dir: &Path) -> Result<Mod, String> {
 
 pub fn parse(dir: &Path, text: &str) -> Result<Mod, String> {
     let t: toml::Table = text.parse().map_err(|e: toml::de::Error| e.message().to_string())?;
-    let mut m = Mod { dir: dir.to_path_buf(), name: dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), pictures: vec![] };
+    let mut m =
+        Mod { dir: dir.to_path_buf(), name: dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), pictures: vec![], textures: vec![], models: vec![] };
     for (k, v) in &t {
         let table = v.as_table().ok_or_else(|| format!("`{}` is not a table", k))?;
         match k.as_str() {
@@ -47,13 +58,18 @@ pub fn parse(dir: &Path, text: &str) -> Result<Mod, String> {
                     }
                 }
             }
-            "pictures" => {
+            "pictures" | "textures" | "models" => {
                 for (id, v) in table {
-                    let file = v.as_str().ok_or_else(|| format!("[pictures] `{}`: the file is to be text", id))?;
-                    m.pictures.push((id.clone(), PathBuf::from(file)));
+                    let file = v.as_str().ok_or_else(|| format!("[{}] `{}`: the file is to be text", k, id))?;
+                    let list = match k.as_str() {
+                        "pictures" => &mut m.pictures,
+                        "textures" => &mut m.textures,
+                        _ => &mut m.models,
+                    };
+                    list.push((id.clone(), PathBuf::from(file)));
                 }
             }
-            _ => return Err(format!("unknown table [{}] (there are [mod] and [pictures])", k)),
+            _ => return Err(format!("unknown table [{}] (there are [mod], [pictures], [textures] and [models])", k)),
         }
     }
     Ok(m)
@@ -72,11 +88,32 @@ fn size_of(key: &str) -> &str {
 
 /// The mod's pictures as (2D key, file): every key of each id gets the id's file.
 pub fn pictures(m: &Mod, cat: &Catalog) -> Result<Vec<(String, PathBuf)>, String> {
+    pairs(m, cat, &m.pictures, &["pic2d", "label"], "[pictures] takes 2D pictures and labels")
+}
+
+/// The mod's 3D textures as (texture pack key, file): every key of the id (its palettes) gets the id's file.
+pub fn textures(m: &Mod, cat: &Catalog) -> Result<Vec<(String, PathBuf)>, String> {
+    pairs(m, cat, &m.textures, &["tex3d"], "[textures] takes 3D textures (tex.*)")
+}
+
+/// The mod's models as (the DS model they stand for — its name in its file's dictionary, from the catalog's key
+/// `BMD0:file:model` — and the SPM2 file).
+pub fn models(m: &Mod, cat: &Catalog) -> Result<Vec<(String, PathBuf)>, String> {
     let mut out = Vec::new();
-    for (id, file) in &m.pictures {
+    for (key, file) in pairs(m, cat, &m.models, &["model"], "[models] takes models (map.*)")? {
+        let name = key.strip_prefix("BMD0:").and_then(|k| k.rsplit(':').next()).filter(|n| !n.is_empty());
+        let name = name.ok_or_else(|| format!("mod {}: the catalog's key {} names no DS model", m.name, key))?;
+        out.push((name.to_string(), file));
+    }
+    Ok(out)
+}
+
+fn pairs(m: &Mod, cat: &Catalog, list: &[(String, PathBuf)], kinds: &[&str], takes: &str) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut out = Vec::new();
+    for (id, file) in list {
         let e = cat.get(id).ok_or_else(|| format!("mod {}: no id `{}` in the catalog", m.name, id))?;
-        if e.kind != "pic2d" && e.kind != "label" {
-            return Err(format!("mod {}: `{}` is a {}; a mod gives 2D pictures and labels for now", m.name, id, e.kind));
+        if !kinds.contains(&e.kind.as_str()) {
+            return Err(format!("mod {}: `{}` is a {}; {}", m.name, id, e.kind, takes));
         }
         if e.keys.is_empty() {
             return Err(format!("mod {}: `{}` has no keys in the catalog yet", m.name, id));
@@ -103,7 +140,8 @@ mod tests {
         p_l\tlabel\tobj0_64x32_11_22@labels.x;obj0_64x32_11_22@labels.y\tpack2d\tlabels.x;labels.y\tredrawn\t\n\
         ui.mix\tpic2d\tobj1_32x8_aa_bb;obj1_8x16_cc_dd\tds\t\toriginal\t\n\
         ui.none\tpic2d\t\tds\t\toriginal\t\n\
-        map.A00\tmodel\tBMD0:f:m\tps2:x\t\tswap\t\n";
+        map.A00\tmodel\tBMD0:f:m\tps2:x\t\tswap\t\n\
+        tex.A46_00.w\ttex3d\t64x64_5_0000000000000001_0000000000000002;64x64_5_0000000000000001_0000000000000003\tds\t\toriginal\t\n";
 
     fn folder(files: &[&str]) -> PathBuf {
         let d = std::env::temp_dir().join(format!("sunpetal-mod-{}-{}", std::process::id(), files.join("+").len()));
@@ -133,6 +171,7 @@ mod tests {
         let err = |toml: &str| pictures(&parse(&d, toml).unwrap(), &cat).unwrap_err();
         assert!(err("[pictures]\nnope = \"x.png\"").contains("no id `nope`"));
         assert!(err("[pictures]\n\"map.A00\" = \"x.png\"").contains("model"));
+        assert!(err("[pictures]\n\"tex.A46_00.w\" = \"x.png\"").contains("tex3d"));
         assert!(err("[pictures]\n\"ui.none\" = \"x.png\"").contains("no keys"));
         assert!(err("[pictures]\n\"ui.mix\" = \"x.png\"").contains("several sizes"));
         assert!(err("[pictures]\np_a = \"missing.png\"").contains("no such file"));
@@ -141,5 +180,28 @@ mod tests {
         assert!(parse(&d, "[mod]\nnmae = \"x\"").is_err());
         assert!(parse(&d, "[pictures]\np_a = 1").is_err());
         assert!(parse(&d, "[pictures\n").is_err());
+    }
+
+    #[test]
+    fn a_texture_id_gives_every_palette_of_it() {
+        let d = folder(&["w.png", "a.png"]);
+        let cat = Catalog::parse(CAT).unwrap();
+        let m = parse(&d, "[textures]\n\"tex.A46_00.w\" = \"w.png\"\n").unwrap();
+        let t = textures(&m, &cat).unwrap();
+        assert_eq!(t.len(), 2);
+        assert!(t.iter().all(|(k, f)| k.starts_with("64x64_5_0000000000000001_") && f == &d.join("w.png")));
+        assert!(pictures(&m, &cat).unwrap().is_empty());
+        let wrong = parse(&d, "[textures]\np_a = \"a.png\"\n").unwrap();
+        assert!(textures(&wrong, &cat).unwrap_err().contains("3D textures"));
+    }
+
+    #[test]
+    fn a_model_id_names_the_ds_model_it_stands_for() {
+        let d = folder(&["room.spm"]);
+        let cat = Catalog::parse(CAT).unwrap();
+        let m = parse(&d, "[models]\n\"map.A00\" = \"room.spm\"\n").unwrap();
+        assert_eq!(models(&m, &cat).unwrap(), vec![("m".to_string(), d.join("room.spm"))]);
+        let wrong = parse(&d, "[models]\np_a = \"room.spm\"\n").unwrap();
+        assert!(models(&wrong, &cat).unwrap_err().contains("models (map.*)"));
     }
 }

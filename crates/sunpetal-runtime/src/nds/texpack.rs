@@ -179,6 +179,27 @@ impl Pack {
         }
     }
 
+    /// The 3D textures of the mods of `SUNPETAL_MODS` over this pack (K-141 К4.6.3), by the catalog's keys; the catalog
+    /// as `pack2d::catalog` finds it. No variable, the pack as it was.
+    pub(super) fn with_mods(mut self, data: &[Option<&Path>]) -> Result<Pack, String> {
+        let Some(dirs) = std::env::var_os("SUNPETAL_MODS").filter(|v| !v.is_empty()) else {
+            return Ok(self);
+        };
+        let cat = super::pack2d::catalog(data)?;
+        for dir in std::env::split_paths(&dirs) {
+            let m = sunpetal_data::modpack::read(&dir)?;
+            let pairs = sunpetal_data::modpack::textures(&m, &cat)?;
+            for (key, file) in &pairs {
+                let k = parse_name(&format!("{}.png", key)).ok_or_else(|| format!("mod {}: the catalog's key {} is not a texture key", m.name, key))?;
+                self.entries.insert(k, Entry { source: Source::Path(file.clone()), image: OnceLock::new() });
+            }
+            if !m.textures.is_empty() {
+                note(&format!("mod {}: {} 3D textures for {} keys", m.name, m.textures.len(), pairs.len()));
+            }
+        }
+        Ok(self)
+    }
+
     /// Adds the pictures of another pack over this one's.
     fn merge(&mut self, other: Pack) {
         let base = self.files.len();
@@ -345,7 +366,7 @@ fn decode_png(bytes: &[u8]) -> Result<Image, String> {
 impl Nds {
     /// Opens a pack: a folder of pictures named as `file_name` makes them, or a data file.
     pub(super) fn load_pack(&mut self, path: &Path) -> Result<(), String> {
-        let pack = Pack::open(path)?;
+        let pack = Pack::open(path)?.with_mods(&[Some(path), self.cfg.pack_2d.as_deref()])?;
         note(&format!("texture pack {}: {} textures", path.display(), pack.len()));
         self.texpack.pack = Arc::new(pack);
         Ok(())

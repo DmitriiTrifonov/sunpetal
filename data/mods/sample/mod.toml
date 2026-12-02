@@ -1,0 +1,11 @@
+# Мод-образец (K-141 К4.7, docs/ASSET-CATALOG.md): ресурсы игры по id каталога (build/catalog/catalog.tsv).
+# Запуск: SUNPETAL_MODS=data/mods/sample SUNPETAL_CATALOG=build/catalog/catalog.tsv sunpetal-app …
+# Свою картинку — положить рядом и поменять имя файла справа; id — из каталога (колонка id).
+[mod]
+name = "образец"
+
+[pictures]                              # 2D: полоска на иконке MEMO в меню чемодана
+p_23e67547 = "memo.png"
+
+[textures]                              # 3D: пол холла отеля (карта 46, C02_01)
+"tex.A00_00.bg_402r_024" = "floor.png"

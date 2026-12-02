@@ -452,6 +452,12 @@ impl Ult {
         paths.extend(MODEL_FILES.lock().unwrap().iter().cloned());
         let mut pictures = 0;
         let mut all = Vec::new();
+        // the mods' models first: the first model bound to a DS model is the one drawn
+        let data: Vec<Option<&std::path::Path>> = paths.iter().map(|p| Some(p.as_path())).collect();
+        match Ult::mod_models(&data) {
+            Ok(models) => all.extend(models.iter().filter_map(|m| Ult::new(m, &mut pictures))),
+            Err(e) => eprintln!("models: {}", e),
+        }
         for path in paths {
             match Ult::read_models(&path) {
                 Ok(models) => {
@@ -463,6 +469,41 @@ impl Ult {
             }
         }
         all
+    }
+
+    /// The models of the mods of `SUNPETAL_MODS` (K-141 К4.6.4.2), bound by the catalog: the id's DS model, not the
+    /// file's own binding (its place is kept; a file without one is placed as it is).
+    fn mod_models(data: &[Option<&std::path::Path>]) -> Result<Vec<sunpetal_data::spm2::Model>, String> {
+        let Some(dirs) = std::env::var_os("SUNPETAL_MODS").filter(|v| !v.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        let mut cat = None;
+        for dir in std::env::split_paths(&dirs) {
+            let m = sunpetal_data::modpack::read(&dir)?;
+            if m.models.is_empty() {
+                continue;
+            }
+            if cat.is_none() {
+                cat = Some(super::pack2d::catalog(data)?);
+            }
+            for (ds, file) in sunpetal_data::modpack::models(&m, cat.as_ref().unwrap())? {
+                let d = std::fs::read(&file).map_err(|e| format!("{}: {}", file.display(), e))?;
+                let mut model =
+                    sunpetal_data::spm2::Model::decode(&file.file_stem().unwrap_or_default().to_string_lossy(), &d).map_err(|e| format!("{}: {}", file.display(), e))?;
+                match &mut model.bind {
+                    Some(b) if b.model == ds => {}
+                    Some(b) => (b.model, b.size) = (ds, None),
+                    None => {
+                        let place = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+                        model.bind = Some(sunpetal_data::spm2::Bind { model: ds, size: None, mesh: None, only_mesh: false, place });
+                    }
+                }
+                eprintln!("models: mod {}: {} stands for {}", m.name, file.display(), model.bind.as_ref().unwrap().model);
+                out.push(model);
+            }
+        }
+        Ok(out)
     }
 
     /// The `SPM2` models of a folder of `*.spm` or of a data file's `MODL` part.

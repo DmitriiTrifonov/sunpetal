@@ -124,7 +124,9 @@ pub(super) fn with_mods(pack: Option<Pack2d>, data: &[Option<&Path>]) -> Result<
         for (key, file) in &pairs {
             pack.add(&format!("{}.png", key), Source::Path(file.clone()));
         }
-        super::note(&format!("mod {}: {} pictures for {} keys", m.name, m.pictures.len(), pairs.len()));
+        if !m.pictures.is_empty() {
+            super::note(&format!("mod {}: {} 2D pictures for {} keys", m.name, m.pictures.len(), pairs.len()));
+        }
     }
     for v in pack.variants.values_mut() {
         v.sort_by(|a, b| (&a.group, &a.name).cmp(&(&b.group, &b.name)));
@@ -132,14 +134,14 @@ pub(super) fn with_mods(pack: Option<Pack2d>, data: &[Option<&Path>]) -> Result<
     Ok(Some(pack))
 }
 
-fn catalog(data: &[Option<&Path>]) -> Result<sunpetal_data::catalog::Catalog, String> {
+pub(super) fn catalog(data: &[Option<&Path>]) -> Result<sunpetal_data::catalog::Catalog, String> {
     use sunpetal_data::catalog::{Catalog, TAG};
     if let Some(p) = std::env::var_os("SUNPETAL_CATALOG").filter(|v| !v.is_empty()) {
         let text = std::fs::read_to_string(&p).map_err(|e| format!("SUNPETAL_CATALOG {}: {}", Path::new(&p).display(), e))?;
         return Catalog::parse(&text);
     }
-    for f in data.iter().flatten().filter(|f| f.is_file()) {
-        if let Some(s) = sunpetal_data::container::Container::read_only(f, |t| t == TAG).ok().and_then(|c| c.get(TAG).cloned()) {
+    for f in data.iter().flatten().flat_map(|p| std::env::split_paths(p)).filter(|f| f.is_file()) {
+        if let Some(s) = sunpetal_data::container::Container::read_only(&f, |t| t == TAG).ok().and_then(|c| c.get(TAG).cloned()) {
             return Catalog::unpack(&s.data);
         }
     }

@@ -54,6 +54,19 @@ class T(unittest.TestCase):
         self.assertEqual(len(rows), 1 + build.UI_ROWS)
         self.assertEqual(rows[-1]['keys'], '')
 
+    def test_a_shared_texture_key_has_one_owner(self):
+        k1, k2, k3 = (1, 2, 5, 64, 64), (3, 4, 5, 64, 64), (5, 6, 3, 32, 32)
+        rows = build.from_textures([
+            (k1, 'Model/Area/A46/A46_00.nsbmd.z', 'bg_402r_001'), (k2, 'Model/Area/A46/A46_00.nsbmd.z', 'bg_402r_001'),
+            (k1, 'Model/Area/A00/A00_00.nsbmd', 'bg_402r_001'), (k3, 'Model/Item/I15.nsbmd', 'gun'),
+            (k1, 'Model/Area/A47/A47_00.nsbmd.z', 'bg_402r2_001')])
+        by = {r['id']: r for r in rows}
+        self.assertEqual(sorted(by), ['tex.A00_00.bg_402r_001', 'tex.A46_00.bg_402r_001', 'tex.I15.gun'])
+        self.assertEqual(by['tex.A00_00.bg_402r_001']['keys'], '64x64_5_0000000000000001_0000000000000002')
+        self.assertEqual(by['tex.A00_00.bg_402r_001']['note'], 'также A46_00.bg_402r_001, A47_00.bg_402r2_001')
+        self.assertEqual(by['tex.A46_00.bg_402r_001']['keys'], '64x64_5_0000000000000003_0000000000000004')
+        build.check(rows, len(rows), None)
+
 
 if __name__ == '__main__':
     unittest.main()

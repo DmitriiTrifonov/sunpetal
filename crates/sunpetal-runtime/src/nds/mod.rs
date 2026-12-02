@@ -452,6 +452,8 @@ pub fn boot(cfg: Config) -> Result<(), String> {
         n.texpack.dump = n.cfg.dump_textures.clone();
         if let Some(dir) = n.cfg.texture_pack.clone() {
             n.load_pack(&dir)?;
+        } else {
+            n.texpack.pack = std::sync::Arc::new(texpack::Pack::empty().with_mods(&[n.cfg.pack_2d.as_deref()])?);
         }
         let pack = n.cfg.pack_2d.as_deref().map(pack2d::Pack2d::load).transpose()?;
         let data = [n.cfg.pack_2d.as_deref(), n.cfg.texture_pack.as_deref()];
@@ -1130,7 +1132,7 @@ pub fn set_texture_pack(path: Option<&std::path::Path>) -> Result<(), String> {
     nds(|d| match path {
         Some(p) => d.load_pack(p),
         None => {
-            d.texpack.pack = std::sync::Arc::new(texpack::Pack::empty());
+            d.texpack.pack = std::sync::Arc::new(texpack::Pack::empty().with_mods(&[d.cfg.pack_2d.as_deref()])?);
             note("texture pack: none");
             Ok(())
         }
