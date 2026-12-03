@@ -292,6 +292,13 @@ pub unsafe extern "C" fn arm_interpret(c: *mut Cpu, key: u32) {
 pub static mut g_arm_hooks: c_int = 0;
 
 static mut IN_AFTER: u32 = 0;
+/// `r0…r3` at the entry of the function whose after-hook runs (the body has overwritten them by then).
+static mut AFTER_ENTRY: [u32; 4] = [0; 4];
+
+/// The arguments the function had at its entry, for an after-hook (`Machine::after_fn`) while it runs.
+pub fn after_entry() -> [u32; 4] {
+    unsafe { AFTER_ENTRY }
+}
 
 /// One bit per function address (modulo 4 MiB of halfwords) that has a host replacement or after-hook: the entry check of
 /// every function reads one bit instead of looking the key up in the hook tables (an unrelated address may share a bit;
@@ -329,11 +336,14 @@ pub unsafe extern "C" fn arm_trace_enter(c: *mut Cpu, key: u32) -> c_int {
         // run-then-hook: the original body goes first (its own entry check is let through by `IN_AFTER`)
         if IN_AFTER != key {
             if let Some((post, orig)) = machine(|m| m.after_at((*c).cpu, key).zip(m.original_fn((*c).cpu, key))) {
-                let outer = IN_AFTER;
+                let (outer, outer_args) = (IN_AFTER, AFTER_ENTRY);
+                let args = [(*c).r[0], (*c).r[1], (*c).r[2], (*c).r[3]];
                 IN_AFTER = key;
                 orig(c);
                 IN_AFTER = outer;
+                AFTER_ENTRY = args;
                 post(c);
+                AFTER_ENTRY = outer_args;
                 return 1;
             }
         }

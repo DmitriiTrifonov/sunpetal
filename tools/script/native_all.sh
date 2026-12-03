@@ -1,6 +1,6 @@
 #!/bin/bash
 # паритет «всё нативное вместе»: SUNPETAL_NATIVE=1 (или NATIVE_ENV="SUNPETAL_NATIVE_MATH=1" — один модуль) против ARM по сценам (docs/native-scenes.csv), FRAMES кадров (по умолчанию 1500),
-# 10 процессов (TIMEOUT=секунд на запуск, по умолчанию 300; KEEP=1 — не стирать прежние результаты); сводка в build/native_all.txt, расхождения — build/nat_all/*.res. SCENES="C02_01 C05_01" — только эти.
+# 10 процессов (TIMEOUT=секунд на запуск, по умолчанию 300; KEEP=1 — не стирать прежние результаты); сводка в build/native_all.txt, расхождения — build/nat_all/*.res. SCENES="C02_01 C05_01" — только эти (без SCENES — все 429 сцен csv, часы; обычный прогон — 19 сцен chars_blind.sh); POST="camstate" — команды REPL после прогона нативного (ответы — build/nat_all/*.native.out).
 cd /Users/comanche_ak/Developer/games/sunpetal
 mkdir -p build/nat_all; [ -n "$KEEP" ] || rm -rf build/nat_all; mkdir -p build/nat_all; rm -f build/native_all.done build/native_all.txt
 ROM="$HOME/Developer/games/fsar-ru/roms/Flower, Sun and Rain - Murder and Mystery in Paradise (Europe) (En,Fr,De,Es,It).nds"
@@ -10,7 +10,8 @@ one() {
   for m in arm native; do
     cp build/full100.sav build/nat_all/$s.$m.sav
     if [ $m = native ]; then E="${NATIVE_ENV:-SUNPETAL_NATIVE=1}"; else E="X=1"; fi
-    printf "goto $s\ndialogref $FRAMES build/nat_all/$s.$m.tsv\n" | env $E timeout ${TIMEOUT:-300} target/release/sunpetal-debug "$ROM" --save build/nat_all/$s.$m.sav --repl >/dev/null 2>&1
+    if [ $m = native ]; then P="$POST"; else P=""; fi
+    printf "goto $s\ndialogref $FRAMES build/nat_all/$s.$m.tsv\n$P${P:+\n}" | env $E timeout ${TIMEOUT:-300} target/release/sunpetal-debug "$ROM" --save build/nat_all/$s.$m.sav --repl 2>/dev/null | grep '^{' > build/nat_all/$s.$m.out
     rm -f build/nat_all/$s.$m.sav build/nat_all/$s.$m.sav.lock
   done
   if [ -s build/nat_all/$s.arm.tsv ] && cmp -s build/nat_all/$s.arm.tsv build/nat_all/$s.native.tsv; then echo "$s равны" ; else echo "$s РАСХОЖДЕНИЕ"; fi > build/nat_all/$s.res

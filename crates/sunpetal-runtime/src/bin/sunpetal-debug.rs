@@ -556,6 +556,12 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             let r = s.dialog_model_check(number(w.first(), "FRAMES", None)?, &by_key, trace)?;
             done(serde_json::to_value(&r).map_err(|e| e.to_string())?)
         }
+        "camstate" => {
+            // Э5.3: the camera state observer's counters (`SUNPETAL_NATIVE_CAMSTATE=1`), after `FRAMES` more frames
+            s.run(number(w.first(), "FRAMES", Some(0))?)?;
+            let m = sunpetal_runtime::nativecamera::summary();
+            done(json!({"camstate": m, "object": format!("{:08X}", m.object)}))
+        }
         "dialogref" => {
             // dialogref FRAMES OUT: per frame the scene, the hash of both screens and the dialogue state words (K-176)
             let path = w.get(1).ok_or("dialogref FRAMES OUT")?;

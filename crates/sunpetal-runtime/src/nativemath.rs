@@ -15,7 +15,7 @@ const NORMALIZE: u32 = 0x0200_2C9C;
 const LOOKAT: u32 = 0x0200_1E1C;
 const PROJECT: u32 = 0x0203_948C;
 /// The view (4×3) and the projection (4×4) the game keeps for the 3D engine, and the viewport word (x1, y1, x2, y2).
-const VIEW: u32 = 0x0207_1108;
+pub(crate) const VIEW: u32 = 0x0207_1108;
 const PROJ: u32 = 0x0207_10C4;
 const VIEWPORT: u32 = 0x0207_10BC + 0xA0;
 
@@ -34,6 +34,15 @@ pub fn cross(a: V, b: V) -> V {
 pub fn normalize_with(v: V, q: u64, s: u32) -> V {
     let t = q.wrapping_mul(s as i32 as i64 as u64);
     v.map(|x| ((((t.wrapping_mul(x as i64 as u64)) >> 32) as i32).wrapping_add(0x1000)) >> 13)
+}
+
+/// `VEC_Normalize` without the machine: the divider and root as `nds/system.rs` gives them (no register is touched).
+pub fn normalize_host(v: V) -> V {
+    let l = (0..3).fold(0i64, |s, i| s.wrapping_add(v[i] as i64 * v[i] as i64));
+    let q = if l == 0 { u64::MAX } else { ((1i64 << 56) / l) as u64 };
+    let s = ((4 * l as u64) as f64).sqrt() as u64;
+    let s = (s.saturating_sub(2)..s + 3).filter(|r| r * r <= 4 * l as u64).max().unwrap_or(0);
+    normalize_with(v, q, s as u32)
 }
 
 unsafe fn read_v(c: *mut Cpu, a: u32) -> V {
@@ -178,14 +187,7 @@ pub fn install() {
 mod tests {
     use super::*;
 
-    /// The divider and root as `nds/system.rs` gives them.
-    fn norm(v: V) -> V {
-        let l = (0..3).fold(0i64, |s, i| s.wrapping_add(v[i] as i64 * v[i] as i64));
-        let q = if l == 0 { u64::MAX } else { ((1i64 << 56) / l) as u64 };
-        let s = ((4 * l as u64) as f64).sqrt() as u64;
-        let s = (s.saturating_sub(2)..s + 3).filter(|r| r * r <= 4 * l as u64).max().unwrap_or(0);
-        normalize_with(v, q, s as u32)
-    }
+    use super::normalize_host as norm;
 
     #[test]
     fn unit_vectors_stay_and_others_come_to_one() {
