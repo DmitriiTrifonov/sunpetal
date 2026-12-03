@@ -503,6 +503,10 @@ pub fn boot(cfg: Config) -> Result<(), String> {
         crate::nativemath::install();
         note("native math: dot, cross, normalize, LookAt, projection");
     }
+    if crate::nativecamera::native_wanted() {
+        crate::nativecamera::install_native();
+        note("native camera: set-up mode 2 (following)");
+    }
     if crate::nativecamera::wanted() {
         crate::nativecamera::install();
         note("camera state observer: Camera round trip after the set-up and each view");

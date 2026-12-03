@@ -300,6 +300,20 @@ pub fn after_entry() -> [u32; 4] {
     unsafe { AFTER_ENTRY }
 }
 
+static mut IN_PASS: u32 = 0;
+
+/// From a replacement of the function at `key`: runs the game's own body instead (its entry check lets it through).
+///
+/// # Safety
+/// `c` is the running CPU, inside the replacement of `key`.
+pub unsafe fn call_original(c: *mut Cpu, key: u32) {
+    let Some(f) = machine(|m| m.original_fn((*c).cpu, key)) else { return crate::interp::interpret(&mut *c, key) };
+    let outer = IN_PASS;
+    IN_PASS = key;
+    f(c);
+    IN_PASS = outer;
+}
+
 /// One bit per function address (modulo 4 MiB of halfwords) that has a host replacement or after-hook: the entry check of
 /// every function reads one bit instead of looking the key up in the hook tables (an unrelated address may share a bit;
 /// it then takes the slow path, which answers right).
@@ -328,14 +342,12 @@ fn maybe_hooked(key: u32) -> bool {
 /// (the function must return: the replacement set `pc`), else 0.
 #[no_mangle]
 pub unsafe extern "C" fn arm_trace_enter(c: *mut Cpu, key: u32) -> c_int {
-    if g_arm_hooks != 0 && maybe_hooked(key) {
-        if let Some(f) = machine(|m| m.override_at((*c).cpu, key)) {
-            f(c);
-            return 1;
-        }
-        // run-then-hook: the original body goes first (its own entry check is let through by `IN_AFTER`)
+    if g_arm_hooks != 0 && maybe_hooked(key) && IN_PASS != key {
+        // run-then-hook: the body (the host's replacement, if any) goes first; its own entry check is let through by
+        // `IN_AFTER`
         if IN_AFTER != key {
-            if let Some((post, orig)) = machine(|m| m.after_at((*c).cpu, key).zip(m.original_fn((*c).cpu, key))) {
+            let found = machine(|m| m.after_at((*c).cpu, key).zip(m.override_at((*c).cpu, key).or_else(|| m.original_fn((*c).cpu, key))));
+            if let Some((post, orig)) = found {
                 let (outer, outer_args) = (IN_AFTER, AFTER_ENTRY);
                 let args = [(*c).r[0], (*c).r[1], (*c).r[2], (*c).r[3]];
                 IN_AFTER = key;
@@ -346,6 +358,10 @@ pub unsafe extern "C" fn arm_trace_enter(c: *mut Cpu, key: u32) -> c_int {
                 AFTER_ENTRY = outer_args;
                 return 1;
             }
+        }
+        if let Some(f) = machine(|m| m.override_at((*c).cpu, key)) {
+            f(c);
+            return 1;
         }
     }
     if g_arm_trace != 0 {
