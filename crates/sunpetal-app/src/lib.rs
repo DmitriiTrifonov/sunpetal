@@ -679,8 +679,16 @@ impl App {
         // the ring goes out when the stick has been let alone for a while (the mouse does it at once)
         self.stylus.rest(dt, self.pad_pen || self.pen_down, self.settings.input.stylus_hide);
         if !self.menu.open && self.rstick != (0.0, 0.0) {
-            let (speed, dead) = (self.settings.input.stylus_speed, self.settings.input.stylus_dead);
-            if let Some(g) = &self.gfx {
+            let dead = self.settings.input.stylus_dead;
+            if sunpetal_runtime::nativecam::free_stick_enabled() {
+                let (rx, ry) = (self.rstick.0 as f64, self.rstick.1 as f64);
+                let mag = rx.hypot(ry);
+                if mag > dead as f64 {
+                    let scale = ((mag - dead as f64) / (1.0 - dead as f64).max(1e-3)).min(1.0) / mag;
+                    sunpetal_runtime::nativecam::nudge(rx * scale * 90.0 * dt as f64, -ry * scale * 60.0 * dt as f64);
+                }
+            } else if let Some(g) = &self.gfx {
+                let speed = self.settings.input.stylus_speed;
                 let size = (g.size().0, g.size().1);
                 if self.stylus.pos.is_none() {
                     self.stylus.pos = Some(self.stylus_home());
@@ -756,20 +764,24 @@ impl App {
             }
             pad::Act::Confirm | pad::Act::Back => self.menu_key(act),
             pad::Act::Pen => {
-                self.pad_pen = true;
-                // the click holds the point where the stick left it (or the middle of the lower screen)
-                if self.stylus.pos.is_none() {
-                    self.stylus.pos = Some(self.stylus_home());
-                }
-                self.stylus.idle = 0.0;
-                self.mouse = self.stylus.pos.unwrap_or(self.mouse);
-                self.pen_down = true;
-                if let Some(g) = &self.gfx {
-                    if self.layout().touch(g.size(), self.mouse, false).is_none() {
-                        self.pen_down = false;
+                if sunpetal_runtime::nativecam::free_stick_enabled() {
+                    sunpetal_runtime::nativecam::clear_free(false);
+                } else {
+                    self.pad_pen = true;
+                    // the click holds the point where the stick left it (or the middle of the lower screen)
+                    if self.stylus.pos.is_none() {
+                        self.stylus.pos = Some(self.stylus_home());
                     }
+                    self.stylus.idle = 0.0;
+                    self.mouse = self.stylus.pos.unwrap_or(self.mouse);
+                    self.pen_down = true;
+                    if let Some(g) = &self.gfx {
+                        if self.layout().touch(g.size(), self.mouse, false).is_none() {
+                            self.pen_down = false;
+                        }
+                    }
+                    self.update_pen();
                 }
-                self.update_pen();
             }
             pad::Act::None => {}
         }

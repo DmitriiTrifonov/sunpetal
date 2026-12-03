@@ -207,6 +207,14 @@ pub fn run(line: &str) -> Result<String, String> {
             nativecam::set_ps2([n(0, "EX")?, n(1, "EY")?, n(2, "EZ")?], n(3, "PITCH")?, n(4, "YAW")?, n(5, "ROLL")?, [16.0, -18.5996, -13.0], w.get(7) == Some(&"t"));
             Ok("PS2 camera set".into())
         }
+        "cam" if w.first() == Some(&"on") => {
+            nativecam::enable_free_stick();
+            Ok("free camera on (right stick turns it)".into())
+        }
+        "cam" if w.first() == Some(&"off") => {
+            nativecam::clear_free(true);
+            Ok("the game's own camera".into())
+        }
         "cam" => {
             nativecam::set(num(w, 0, "YAW", Some(0.0))?, num(w, 1, "PITCH", Some(0.0))?, [num(w, 2, "DX", Some(0.0))?, num(w, 3, "DY", Some(0.0))?, num(w, 4, "DZ", Some(0.0))?]);
             Ok(if w.len() >= 2 && w[0] == "0" && w[1] == "0" { "the game's own camera".into() } else { "camera set".into() })

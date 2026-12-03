@@ -349,8 +349,12 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             );
             done(json!({}))
         }
+        "cam" if w.first() == Some(&"off") => {
+            sunpetal_runtime::nativecam::clear_free(true);
+            done(json!({}))
+        }
         "cam" => {
-            // cam YAW PITCH [DX DY DZ]: extra turn (degrees) and move of the scene camera; `cam 0 0` is the game's own view
+            // cam YAW PITCH [DX DY DZ]: extra turn (degrees) and move of the scene camera; `cam 0 0` / `cam off` is the game's own view
             sunpetal_runtime::nativecam::set(
                 number(w.first(), "YAW", Some(0.0))?,
                 number(w.get(1), "PITCH", Some(0.0))?,

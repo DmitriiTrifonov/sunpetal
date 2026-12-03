@@ -505,7 +505,7 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     }
     if crate::nativecamera::native_wanted() {
         crate::nativecamera::install_native();
-        note("native camera: set-up mode 2 (following)");
+        note("native camera: set-up and script camera");
     }
     if crate::nativecamera::wanted() {
         crate::nativecamera::install();
