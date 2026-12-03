@@ -8,22 +8,28 @@
 //! `LookAt` of the state read, and hashes the object and the view of every one (two runs with the same hash saw the
 //! same camera at every view). Not under the `SUNPETAL_NATIVE` umbrella: it changes nothing.
 //!
-//! Behind `SUNPETAL_NATIVE_CAMERA=1` (Э5.4.1) the set-up's mode 2 with following (record flag 4) is host code; the
-//! other modes go to the game's body. `MTX_LookAt`, the projection `0x0203948C` and the copy `0x02009624` are the
-//! game's functions (native themselves under `SUNPETAL_NATIVE_MATH`), called with the stack frame and return
-//! addresses the ARM code has; the safe points are its own.
+//! Behind `SUNPETAL_NATIVE_CAMERA=1` (Э5.4) both camera drivers are host code: all modes of the set-up `0x02026D8C`
+//! (−1, 0, 1, 2 with/without following, 3/4) and the script camera `0x02047780` (exp/linear motion, orbit, focus,
+//! shake, cycle/random effects). `MTX_LookAt`, the projection `0x0203948C`, the copy `0x02009624`, the character
+//! finder `0x020245B0`, `0x0202C2A8` and `0x02046DD0` are called with the stack frame and return addresses the ARM
+//! code has; the safe points are its own.
 use crate::abi::Cpu;
 use crate::nativemath::{look_at, normalize_host, V, VIEW};
-use crate::services::{mem_read32, mem_write32};
+use crate::services::{mem_read16, mem_read32, mem_read8, mem_write16, mem_write32, mem_write8};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// The scene's set-up of the camera (Thumb), called by the world set-up `0x02027740`.
 const SETUP: u32 = 0x0202_6D8D;
+/// The script step's camera motion (Thumb), called by `0x02045BC4` at `0x020463D4`.
+const SCRIPT_CAM: u32 = 0x0204_7781;
 /// The view from the camera (Thumb): `LookAt(this + 0x14, this + 0x2C, this + 0x20)` into the game's view.
 const BUILD_VIEW: u32 = 0x0202_6089;
 const LOOKAT: u32 = 0x0200_1E1C;
 const PROJECT: u32 = 0x0203_948C;
 const COPY: u32 = 0x0200_9624;
+const FIND_CHAR: u32 = 0x0202_45B1;
+const RAND: u32 = 0x0202_C2A9;
+const EFFECT_CAM: u32 = 0x0204_6DD1;
 /// The 3D engine's copy of the camera (eye, up, target at `+0x40…+0x63`) and its flags word (`+0x7C`, bits 0xE8 —
 /// the matrices to build again).
 const G3_CAMERA: u32 = 0x0207_12BC;
@@ -150,6 +156,9 @@ static MODES: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 static HASH: AtomicU64 = AtomicU64::new(0xCBF2_9CE4_8422_2325);
 static NATIVE: AtomicU64 = AtomicU64::new(0);
 static FOLLOWS: AtomicU64 = AtomicU64::new(0);
+static SCRIPT: AtomicU64 = AtomicU64::new(0);
+static ORBITS: AtomicU64 = AtomicU64::new(0);
+static SHAKES: AtomicU64 = AtomicU64::new(0);
 
 /// FNV-1a over the words, folded into `HASH`.
 fn fold(words: impl Iterator<Item = u32>) {
@@ -217,6 +226,10 @@ pub struct Summary {
     pub native: u64,
     /// Of `native`, the ones with following (record flag 4).
     pub follows: u64,
+    /// Script camera ticks (`0x02047780`) done by host code, and how many orbited or shook.
+    pub script: u64,
+    pub orbits: u64,
+    pub shakes: u64,
 }
 
 pub fn summary() -> Summary {
@@ -231,6 +244,9 @@ pub fn summary() -> Summary {
         hash: format!("{:016X}", HASH.load(Relaxed)),
         native: NATIVE.load(Relaxed),
         follows: FOLLOWS.load(Relaxed),
+        script: SCRIPT.load(Relaxed),
+        orbits: ORBITS.load(Relaxed),
+        shakes: SHAKES.load(Relaxed),
     }
 }
 
@@ -439,28 +455,354 @@ unsafe fn turn_to_hero(c: *mut Cpu, obj: u32, sc: u32) {
     NATIVE.fetch_add(1, Relaxed);
 }
 
-/// `0x02026D8C(this)`: mode 2 by host code, the rest by the game's body.
+/// Mode 0 (`0x02026DD6…0x02026ECA`): with sub-mode `[scene+0x160]` ≠ 0 adds `[scene+0x24]` to the previous target;
+/// otherwise projects the hero and, when off-centre, eases the previous target towards him by `0x19A/0x1000`.
+unsafe fn setup_mode0(c: *mut Cpu, obj: u32, sc: u32) {
+    let (sp0, lr) = ((*c).r[13], (*c).r[14]);
+    for (i, r) in [4, 5, 6, 7, 14].into_iter().enumerate() {
+        mem_write32(c, sp0.wrapping_sub(20) + 4 * i as u32, (*c).r[r]);
+    }
+    let sp = sp0.wrapping_sub(20 + 0x9C);
+    (*c).r[13] = sp;
+    let prev = obj + 0xF8;
+    call(c, COPY, 0x0202_6DE1, [sc + 0x18, sp + 0x90, 12, (*c).r[3]]);
+    mem_write32(c, sp + 0x94, mem_read32(c, sp + 0x94).wrapping_add(mem_read32(c, sc + 0x40)));
+    if mem_read32(c, sc + 0x160) != 0 {
+        spend(c, 1);
+        let sum = add(rv(c, prev), rv(c, sc + 0x24));
+        wv(c, sp + 0x84, sum);
+        wv(c, prev, sum);
+    } else {
+        project(c, sp, 0x0202_6E2B);
+        let (x, y) = (mem_read32(c, sp + 8) as i32, mem_read32(c, sp + 4) as i32);
+        let off_x = x < 0x76 || (x > 0x8A && x < 0xFF);
+        let off_y = y < 0x4E || (y > 0x67 && y < 0xC4);
+        if off_x || off_y {
+            spend(c, 2);
+            let diff = sub(rv(c, sp + 0x90), rv(c, prev));
+            wv(c, sp + 0x78, diff);
+            let p = rv(c, prev);
+            for i in 0..3 {
+                spend(c, 1);
+                mem_write32(c, prev + 4 * i as u32, p[i].wrapping_add(mul_fx(diff[i], 0x19A)) as u32);
+            }
+        }
+    }
+    (*c).r[13] = sp0;
+    (*c).pc = if lr & 1 != 0 { lr } else { lr & !3 };
+    NATIVE.fetch_add(1, Relaxed);
+}
+
+/// Mode 1 (`0x020272F0…0x0202732E`): copies the record's fixed eye and target pointers into `prev_eye`/`prev_target`.
+unsafe fn setup_mode1(c: *mut Cpu, obj: u32, rec: u32) {
+    let lr = (*c).r[14];
+    wv(c, obj + 0xEC, rv(c, mem_read32(c, rec + 0x2C)));
+    wv(c, obj + 0xF8, rv(c, mem_read32(c, rec + 0x30)));
+    (*c).pc = if lr & 1 != 0 { lr } else { lr & !3 };
+    NATIVE.fetch_add(1, Relaxed);
+}
+
+/// Modes −1, 3 and 4 (`0x02027330`, `0x02027350`): copies the hero's position (+ height) directly to `prev_target`.
+unsafe fn setup_snap_hero(c: *mut Cpu, obj: u32, sc: u32, ret: u32) {
+    let (sp0, lr) = ((*c).r[13], (*c).r[14]);
+    for (i, r) in [4, 5, 6, 7, 14].into_iter().enumerate() {
+        mem_write32(c, sp0.wrapping_sub(20) + 4 * i as u32, (*c).r[r]);
+    }
+    (*c).r[13] = sp0.wrapping_sub(20 + 0x9C);
+    call(c, COPY, ret, [sc + 0x18, obj + 0xF8, 12, (*c).r[3]]);
+    mem_write32(c, obj + 0xFC, mem_read32(c, obj + 0xFC).wrapping_add(mem_read32(c, sc + 0x40)));
+    (*c).r[13] = sp0;
+    (*c).pc = if lr & 1 != 0 { lr } else { lr & !3 };
+    NATIVE.fetch_add(1, Relaxed);
+}
+
+/// `0x02026D8C(this)`: all modes by host code.
 unsafe extern "C" fn setup_fn(c: *mut Cpu) {
     let obj = (*c).r[0];
     let sc = mem_read32(c, obj + 0x74);
     let rec = mem_read32(c, mem_read32(c, obj + 0x9C) + 0xC).wrapping_add(0x44u32.wrapping_mul(mem_read32(c, obj + 0xA0)));
     let mode = if mem_read32(c, sc + 0x8F4) != 0 { -1 } else { mem_read32(c, rec + 0x24) as i32 };
-    if mode == 2 && mem_read32(c, rec + 0x20) & 4 != 0 {
-        follow(c, obj, sc);
-        FOLLOWS.fetch_add(1, Relaxed);
-    } else if mode == 2 {
-        turn_to_hero(c, obj, sc);
-    } else {
-        crate::services::call_original(c, SETUP);
+    match mode {
+        -1 => setup_snap_hero(c, obj, sc, 0x0202_735D),
+        0 => setup_mode0(c, obj, sc),
+        1 => setup_mode1(c, obj, rec),
+        2 if mem_read32(c, rec + 0x20) & 4 != 0 => {
+            follow(c, obj, sc);
+            FOLLOWS.fetch_add(1, Relaxed);
+        }
+        2 => turn_to_hero(c, obj, sc),
+        3 | 4 => setup_snap_hero(c, obj, sc, 0x0202_733D),
+        _ => {
+            let lr = (*c).r[14];
+            (*c).pc = if lr & 1 != 0 { lr } else { lr & !3 };
+            NATIVE.fetch_add(1, Relaxed);
+        }
     }
 }
 
+// ---- Э5.4.2: the script camera `0x02047780` as host code ----
+
+const SCAM_S: u32 = 0x0207_58EC;
+const SCAM_T: u32 = 0x0207_596C;
+const SCAM_M: u32 = 0x0207_59EC;
+const SCAM_A: u32 = 0x0207_5A2C;
+const SCAM_Q: u32 = 0x0207_5A6C;
+const SCAM_CYC: u32 = 0x0206_577C;
+const SCAM_TBL: u32 = 0x0207_5C18;
+const SCAM_RNG: u32 = 0x0207_85A8;
+
+/// Shortest signed difference between two u16 orbit angles, wrapped by ±`0xFFFC` outside `[−0x7FFE, 0x7FFE]` as the game does.
+pub fn orbit_angle_diff(goal: u16, cur: u16) -> i32 {
+    let mut d = goal as i32 - cur as i32;
+    if d > 0x7FFE {
+        d -= 0xFFFC;
+    }
+    if d < -0x7FFE {
+        d += 0xFFFC;
+    }
+    d
+}
+
+/// One axis of the camera shake LCG: advances `s` and returns the signed offset in `[−amp, amp)`.
+pub fn shake_step(s: u64, a: u64, b: u64, amp: u32) -> (u64, u32) {
+    let s = a.wrapping_mul(s).wrapping_add(b);
+    let hi = (s >> 32) as u32;
+    let span = amp << 1;
+    let v = if span == 0 { hi } else { ((hi as u64 * span as u64) >> 32) as u32 };
+    (s, v.wrapping_sub(amp))
+}
+
+unsafe fn call_effect(c: *mut Cpu, sp: u32, ret: u32, w: [u32; 6]) {
+    mem_write32(c, sp, w[4]);
+    mem_write32(c, sp + 4, w[5]);
+    call(c, EFFECT_CAM, ret, [w[0], w[1], w[2], w[3]]);
+}
+
+unsafe fn read_u64(c: *mut Cpu, a: u32) -> u64 {
+    mem_read32(c, a) as u64 | ((mem_read32(c, a + 4) as u64) << 32)
+}
+
+unsafe fn write_u64(c: *mut Cpu, a: u32, v: u64) {
+    mem_write32(c, a, v as u32);
+    mem_write32(c, a + 4, (v >> 32) as u32);
+}
+
+/// `0x02047780()`: one tick of the script's camera (`docs/NATIVE-CAMERA.md` §Э5.4).
+unsafe extern "C" fn script_cam_fn(c: *mut Cpu) {
+    let (sp0, lr, r3_saved) = ((*c).r[13], (*c).r[14], (*c).r[3]);
+    // push {r3, r4, r5, r6, r7, lr}; sub sp, #0x50
+    for (i, r) in [3, 4, 5, 6, 7, 14].into_iter().enumerate() {
+        mem_write32(c, sp0.wrapping_sub(24) + 4 * i as u32, (*c).r[r]);
+    }
+    let sp = sp0.wrapping_sub(24 + 0x50);
+    (*c).r[13] = sp;
+
+    // 1. Remove last tick's shake from target and clear it
+    let obj = mem_read32(c, SCAM_S + 0x4C);
+    wv(c, obj + 0x20, sub(rv(c, obj + 0x20), rv(c, SCAM_Q + 0x48)));
+    wv(c, SCAM_Q + 0x48, [0, 0, 0]);
+
+    // 2. Cycle `0x0206577C+4`: on 0, 50, 100 invoke `0x02046DD0`; advance modulo 150
+    let cyc = mem_read32(c, SCAM_CYC + 4) as i32;
+    if cyc >= 0 {
+        let w0 = mem_read32(c, SCAM_S + 0x58);
+        match cyc {
+            0 => call_effect(c, sp, 0x0204_77E7, [w0, 0x1000, 0, 0x1388, 0, 0x1388]),
+            0x32 => call_effect(c, sp, 0x0204_781F, [w0, 0x12C, 0x5A, 0x2134, 0, 0x1770]),
+            0x64 => call_effect(c, sp, 0x0204_7855, [w0, 0x1000, 0xB4, 0x1388, 0, 0x1388]),
+            _ => {}
+        }
+        let next = (mem_read32(c, SCAM_CYC + 4) as i32).wrapping_add(1);
+        mem_write32(c, SCAM_CYC + 4, if next >= 0x96 { 0 } else { next as u32 });
+    }
+
+    // 3. Random effect timer
+    let period = mem_read32(c, SCAM_T + 0x50) as i32;
+    if period > 0 {
+        let limit = mem_read32(c, SCAM_T + 0x58) as i32;
+        if limit > 0 {
+            let timer = (mem_read32(c, SCAM_T + 0x70) as i32).wrapping_add(1);
+            mem_write32(c, SCAM_T + 0x70, timer as u32);
+            if timer >= period {
+                let idx = mem_read8(c, SCAM_S);
+                let (entry, ret) = if limit >= ((idx.wrapping_add(1)) << 1) as i32 {
+                    let rnd = call(c, RAND, 0x0204_788F, [2, (*c).r[1], (*c).r[2], (*c).r[3]]);
+                    let idx2 = mem_read8(c, SCAM_S);
+                    (rnd.wrapping_add(idx2 << 1), 0x0204_78B9)
+                } else {
+                    (idx << 1, 0x0204_78DF)
+                };
+                let base = SCAM_TBL.wrapping_add(entry.wrapping_mul(0x18));
+                let w: [u32; 6] = std::array::from_fn(|k| mem_read32(c, base + 4 * k as u32));
+                call_effect(c, sp, ret, w);
+                let limit2 = mem_read32(c, SCAM_T + 0x58) as i32;
+                let next = mem_read8(c, SCAM_S).wrapping_add(1);
+                mem_write8(c, SCAM_S, if limit2 <= (next << 1) as i32 { 0 } else { next });
+                mem_write32(c, SCAM_T + 0x70, 0);
+            }
+        }
+    }
+
+    // 4. Eye: orbit (`M+0x44 != 0`) or direct move
+    if mem_read32(c, SCAM_M + 0x44) == 0 {
+        let law = mem_read32(c, SCAM_T + 0x34);
+        if law == 1 {
+            for i in 0..3u32 {
+                let obj = mem_read32(c, SCAM_S + 0x4C);
+                let goal = mem_read32(c, SCAM_M + 0x5C + 4 * i) as i32;
+                let cur = mem_read32(c, obj + 0x14 + 4 * i) as i32;
+                let k = mem_read32(c, SCAM_S + 0x2C) as i32;
+                spend(c, 1);
+                mem_write32(c, obj + 0x14 + 4 * i, cur.wrapping_add(mul_fx(goal.wrapping_sub(cur), k)) as u32);
+            }
+        } else if law == 0 {
+            let rem = mem_read32(c, SCAM_S + 0x54) as i32;
+            if rem > 0 {
+                let rets = [0x0204_79A5, 0x0204_79BD, 0x0204_79D5];
+                for i in 0..3u32 {
+                    let obj = mem_read32(c, SCAM_S + 0x4C);
+                    let goal = mem_read32(c, SCAM_M + 0x5C + 4 * i) as i32;
+                    let cur = mem_read32(c, obj + 0x14 + 4 * i) as i32;
+                    let q = call(c, DIV, rets[i as usize], [goal.wrapping_sub(cur) as u32, rem as u32, (*c).r[2], (*c).r[3]]) as i32;
+                    mem_write32(c, obj + 0x14 + 4 * i, cur.wrapping_add(q) as u32);
+                }
+                mem_write32(c, SCAM_S + 0x54, rem.wrapping_sub(1) as u32);
+            }
+        }
+    } else {
+        ORBITS.fetch_add(1, Relaxed);
+        let law = mem_read32(c, SCAM_T + 0x34);
+        if law == 1 {
+            let k = mem_read32(c, SCAM_S + 0x2C) as i32;
+            let r = mem_read32(c, SCAM_M + 0x74) as i32;
+            let gr = mem_read32(c, SCAM_Q) as i32;
+            spend(c, 1);
+            mem_write32(c, SCAM_M + 0x74, r.wrapping_add(mul_fx(gr.wrapping_sub(r), k)) as u32);
+
+            let a = mem_read16(c, SCAM_A + 0x38) as u16;
+            let ga = mem_read16(c, SCAM_Q + 4) as u16;
+            let d = orbit_angle_diff(ga, a);
+            spend(c, 1);
+            mem_write16(c, SCAM_A + 0x38, a.wrapping_add(mul_fx(d, k) as u16) as u32);
+
+            let h = mem_read32(c, SCAM_M + 0x7C) as i32;
+            let gh = mem_read32(c, SCAM_Q + 8) as i32;
+            spend(c, 1);
+            mem_write32(c, SCAM_M + 0x7C, h.wrapping_add(mul_fx(gh.wrapping_sub(h), k)) as u32);
+        } else if law == 0 {
+            let rem = mem_read32(c, SCAM_S + 0x54) as i32;
+            if rem > 0 {
+                let r = mem_read32(c, SCAM_M + 0x74) as i32;
+                let gr = mem_read32(c, SCAM_Q) as i32;
+                let q = call(c, DIV, 0x0204_7AAD, [gr.wrapping_sub(r) as u32, rem as u32, (*c).r[2], (*c).r[3]]) as i32;
+                mem_write32(c, SCAM_M + 0x74, r.wrapping_add(q) as u32);
+
+                let a = mem_read16(c, SCAM_A + 0x38) as u16;
+                let ga = mem_read16(c, SCAM_Q + 4) as u16;
+                let d = orbit_angle_diff(ga, a);
+                let q = call(c, DIV, 0x0204_7AD9, [d as u32, rem as u32, (*c).r[2], (*c).r[3]]) as u16;
+                mem_write16(c, SCAM_A + 0x38, a.wrapping_add(q) as u32);
+
+                let h = mem_read32(c, SCAM_M + 0x7C) as i32;
+                let gh = mem_read32(c, SCAM_Q + 8) as i32;
+                let q = call(c, DIV, 0x0204_7B27, [gh.wrapping_sub(h) as u32, rem as u32, (*c).r[2], (*c).r[3]]) as i32;
+                mem_write32(c, SCAM_M + 0x7C, h.wrapping_add(q) as u32);
+
+                mem_write32(c, SCAM_S + 0x54, rem.wrapping_sub(1) as u32);
+            }
+        }
+        let obj = mem_read32(c, SCAM_S + 0x4C);
+        let r = mem_read32(c, SCAM_M + 0x74) as i32;
+        let idx = mem_read16(c, SCAM_A + 0x38) >> 4;
+        let sin = mem_read16(c, SIN_COS + 4 * idx) as i16 as i32;
+        spend(c, 1);
+        let ex = (mem_read32(c, obj + 0x20) as i32).wrapping_add(mul_fx(sin, r));
+        mem_write32(c, obj + 0x14, ex as u32);
+        let cos = mem_read16(c, SIN_COS + 4 * idx + 2) as i16 as i32;
+        spend(c, 1);
+        let ez = (mem_read32(c, obj + 0x28) as i32).wrapping_add(mul_fx(cos, r));
+        mem_write32(c, obj + 0x1C, ez as u32);
+        let ey = (mem_read32(c, obj + 0x24) as i32).wrapping_add(mem_read32(c, SCAM_M + 0x7C) as i32);
+        mem_write32(c, obj + 0x18, ey as u32);
+        wv(c, SCAM_M + 0x5C, [ex, ey, ez]);
+    }
+
+    // 5. Target: locked to eye, focus character, or direct move
+    if mem_read32(c, SCAM_M + 0x14) != 0 {
+        let obj = mem_read32(c, SCAM_S + 0x4C);
+        wv(c, obj + 0x20, add(rv(c, obj + 0x14), rv(c, SCAM_Q + 0x6C)));
+    } else {
+        let focus = mem_read16(c, SCAM_S + 0x0C) as i16 as i32;
+        if focus == -1 {
+            let law = mem_read32(c, SCAM_T + 0x34);
+            if law == 1 {
+                for i in 0..3u32 {
+                    let obj = mem_read32(c, SCAM_S + 0x4C);
+                    let goal = mem_read32(c, SCAM_M + 0x68 + 4 * i) as i32;
+                    let cur = mem_read32(c, obj + 0x20 + 4 * i) as i32;
+                    let k = mem_read32(c, SCAM_S + 0x2C) as i32;
+                    spend(c, 1);
+                    mem_write32(c, obj + 0x20 + 4 * i, cur.wrapping_add(mul_fx(goal.wrapping_sub(cur), k)) as u32);
+                }
+            } else if law == 0 {
+                let rem = mem_read32(c, SCAM_S + 0x64) as i32;
+                if rem > 0 {
+                    let rets = [0x0204_7C91, 0x0204_7CA9, 0x0204_7CC1];
+                    for i in 0..3u32 {
+                        let obj = mem_read32(c, SCAM_S + 0x4C);
+                        let goal = mem_read32(c, SCAM_M + 0x68 + 4 * i) as i32;
+                        let cur = mem_read32(c, obj + 0x20 + 4 * i) as i32;
+                        let q = call(c, DIV, rets[i as usize], [goal.wrapping_sub(cur) as u32, rem as u32, (*c).r[2], (*c).r[3]]) as i32;
+                        mem_write32(c, obj + 0x20 + 4 * i, cur.wrapping_add(q) as u32);
+                    }
+                    mem_write32(c, SCAM_S + 0x64, rem.wrapping_sub(1) as u32);
+                }
+            }
+        } else {
+            let ch = call(c, FIND_CHAR, 0x0204_7CD5, [focus as u32, (*c).r[1], (*c).r[2], (*c).r[3]]);
+            if ch != 0 {
+                let obj = mem_read32(c, SCAM_S + 0x4C);
+                wv(c, obj + 0x20, add(rv(c, ch + 0x18), rv(c, SCAM_Q + 0x30)));
+            }
+        }
+    }
+
+    // 6. Camera shake
+    let amp = mem_read32(c, SCAM_M + 0x2C);
+    if amp != 0 {
+        SHAKES.fetch_add(1, Relaxed);
+        let span = amp << 1;
+        for i in 0..3u32 {
+            let s = read_u64(c, SCAM_RNG);
+            let a = read_u64(c, SCAM_RNG + 8);
+            let b = read_u64(c, SCAM_RNG + 0x10);
+            spend(c, 1);
+            if span != 0 {
+                spend(c, 1);
+            }
+            let (s2, off) = shake_step(s, a, b, amp);
+            write_u64(c, SCAM_RNG, s2);
+            mem_write32(c, SCAM_Q + 0x48 + 4 * i, off);
+        }
+        let obj = mem_read32(c, SCAM_S + 0x4C);
+        wv(c, obj + 0x20, add(rv(c, obj + 0x20), rv(c, SCAM_Q + 0x48)));
+    }
+
+    (*c).r[3] = r3_saved;
+    (*c).r[13] = sp0;
+    (*c).pc = if lr & 1 != 0 { lr } else { lr & !3 };
+    SCRIPT.fetch_add(1, Relaxed);
+}
+
 pub fn native_wanted() -> bool {
-    std::env::var("SUNPETAL_NATIVE_CAMERA").is_ok_and(|v| v == "1")
+    crate::nativeflag::on("SUNPETAL_NATIVE_CAMERA")
 }
 
 pub fn install_native() {
-    crate::machine(|m| m.override_fn(9, SETUP, setup_fn));
+    crate::machine(|m| {
+        m.override_fn(9, SETUP, setup_fn);
+        m.override_fn(9, SCRIPT_CAM, script_cam_fn);
+    });
 }
 
 #[cfg(test)]
@@ -474,6 +816,25 @@ mod tests {
         assert_eq!((yaw_step(700), yaw_step(-700)), (4, 4092));
         // past π the turn goes the short way round
         assert_eq!(yaw_step(2 * PI - 700), yaw_step(-700));
+    }
+
+    #[test]
+    fn the_orbit_angle_diff_wraps_at_7ffe() {
+        assert_eq!(orbit_angle_diff(100, 50), 50);
+        assert_eq!(orbit_angle_diff(0x7FFE, 0), 0x7FFE);
+        assert_eq!(orbit_angle_diff(0x7FFF, 0), 0x7FFF - 0xFFFC);
+        assert_eq!(orbit_angle_diff(0, 0x7FFE), -0x7FFE);
+        assert_eq!(orbit_angle_diff(0, 0x7FFF), -0x7FFF + 0xFFFC);
+    }
+
+    #[test]
+    fn the_shake_step_advances_lcg_and_centers_around_zero() {
+        let (s, off) = shake_step(1, 0x5D58_8B65_6C07_8965, 0x0026_9EC3, 100);
+        assert_eq!(s, 0x5D58_8B65_6C07_8965u64.wrapping_add(0x0026_9EC3));
+        assert!((-100..100).contains(&(off as i32)));
+        // amp = 0x8000_0000 makes span = 0, returning hi - amp directly
+        let (_, off0) = shake_step(0, 1, 0x0000_0005_0000_0000, 0x8000_0000);
+        assert_eq!(off0, 5u32.wrapping_sub(0x8000_0000));
     }
 
     #[test]
