@@ -73,7 +73,7 @@ pub fn mul_fx(a: i32, b: i32) -> i32 {
 }
 
 /// `(sin, cos)` in 1.3.12 from NitroSDK's table `0x0205B1B8` for a 16-bit angle.
-unsafe fn sincos(c: *mut Cpu, angle: u32) -> (i32, i32) {
+pub(crate) unsafe fn sincos(c: *mut Cpu, angle: u32) -> (i32, i32) {
     let idx = (angle & 0xFFFF) >> 4;
     let s = mem_read16(c, SIN_COS + 4 * idx) as i16 as i32;
     let co = mem_read16(c, SIN_COS + 4 * idx + 2) as i16 as i32;

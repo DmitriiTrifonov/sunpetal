@@ -539,6 +539,11 @@ unsafe extern "C" fn motion_after(c: *mut Cpu) {
     }
 }
 
+/// Called at the end of native `0x02029A54` (`nativeworld`) because `after_fn` does not fire on overridden functions.
+pub(crate) unsafe fn after_hero_tick(c: *mut Cpu) {
+    motion_after(c);
+}
+
 /// Hooks the hero routine for the walk motion (debug builds: the walk is a REPL tool).
 pub fn install() {
     crate::machine(|m| m.after_fn(9, HERO_TICK, motion_after));

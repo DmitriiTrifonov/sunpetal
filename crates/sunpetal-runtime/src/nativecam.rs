@@ -500,19 +500,23 @@ unsafe extern "C" fn build_view_hook(c: *mut Cpu) {
     with_free_camera(c, obj, yaw, pitch, mv, |c| crate::services::call_original(c, BUILD_VIEW));
 }
 
-/// `0x0202A648(map)`: map visibility/culling sees the same free-camera `eye` and yaw (`+0x6E`).
-unsafe extern "C" fn cull_hook(c: *mut Cpu) {
+/// `0x0202A648(map)`: runs `body` while the map's camera object holds the free-camera `eye` and yaw (`+0x6E`).
+pub(crate) unsafe fn with_cull_camera<F: FnOnce(*mut Cpu)>(c: *mut Cpu, body: F) {
     let Some((yaw, pitch, mv)) = free_offsets() else {
-        crate::services::call_original(c, CULL);
+        body(c);
         return;
     };
     let mgr = (*c).r[0];
     let obj = if mgr != 0 { mem_read32(c, mgr + 0xF30) } else { 0 };
     if obj == 0 {
-        crate::services::call_original(c, CULL);
+        body(c);
         return;
     }
-    with_free_camera(c, obj, yaw, pitch, mv, |c| crate::services::call_original(c, CULL));
+    with_free_camera(c, obj, yaw, pitch, mv, body);
+}
+
+unsafe extern "C" fn cull_hook(c: *mut Cpu) {
+    with_cull_camera(c, |c| crate::services::call_original(c, CULL));
 }
 
 /// Whether the hook is in (`install`): a native `MTX_LookAt` (`nativemath`) runs it itself, the after-hook of a

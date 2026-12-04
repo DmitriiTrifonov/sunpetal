@@ -505,7 +505,7 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     }
     if crate::nativecamera::native_wanted() {
         crate::nativecamera::install_native();
-        note("native camera: set-up and script camera");
+        note("native camera: set-up, script camera and 15 camera commands");
     }
     if crate::nativecamera::wanted() {
         crate::nativecamera::install();
@@ -514,6 +514,12 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     if crate::nativechar::wanted() {
         crate::nativechar::install();
         note("native characters: finder, script commands, motion/tick, G3D clip controller");
+    }
+    if crate::nativefx::wanted() {
+        note(&format!("native script fx/flow: {} handlers", crate::nativefx::install()));
+    }
+    if crate::nativeworld::enabled() {
+        note(&format!("native world/map: {} handlers", crate::nativeworld::install()));
     }
     if crate::nativedraw::wanted() {
         crate::nativedraw::install();

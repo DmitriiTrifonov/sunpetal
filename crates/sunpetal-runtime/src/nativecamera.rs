@@ -794,6 +794,310 @@ unsafe extern "C" fn script_cam_fn(c: *mut Cpu) {
     SCRIPT.fetch_add(1, Relaxed);
 }
 
+// ---- Э5.7.2: 15 script camera commands as host code ----
+
+const CMD_SETCAMPOS: u32 = 0x0204_8109;
+const CMD_SETCAMTARGET: u32 = 0x0204_8155;
+const CMD_MOVECAMERA: u32 = 0x0204_8725;
+const CMD_SETCAMPOS2: u32 = 0x0204_8A1D;
+const CMD_MOVECAMERA2: u32 = 0x0204_8B05;
+const CMD_SETCAMTARGET2: u32 = 0x0204_8BE5;
+const CMD_SETCAMPOS3: u32 = 0x0204_8CD1;
+const CMD_MOVECAMERA3: u32 = 0x0204_8D49;
+const CMD_MOVECAMTARGET: u32 = 0x0204_8ED5;
+const CMD_MOVECAMTARGET2: u32 = 0x0204_8F0D;
+const CMD_CAMTARGET_LOCKON: u32 = 0x0204_90C9;
+const CMD_SETFOVY: u32 = 0x0204_9D61;
+const CMD_CAM_FANTASISTA: u32 = 0x0204_9DC5;
+const CMD_CAMERAMOTION: u32 = 0x0204_A091;
+const CMD_ADD_AUTOCAMERA: u32 = 0x0204_A671;
+
+const GET_CAM_MOTION: u32 = 0x0202_49B9;
+const CAM_MOTION_LOAD: u32 = 0x0202_8415;
+const CAM_MOTION_ENABLE: u32 = 0x0202_84ED;
+const CAM_MOTION_PLAY: u32 = 0x0202_84F9;
+
+#[inline]
+unsafe fn cam_ret(c: *mut Cpu, lr: u32) {
+    (*c).pc = if lr & 1 != 0 { lr } else { lr & !3 };
+}
+
+unsafe fn cmd_ptr(c: *mut Cpu) -> u32 {
+    mem_read32(c, SCAM_T + 0x1C)
+}
+
+unsafe fn cmd_v3(c: *mut Cpu, cmd: u32) -> V {
+    [mem_read32(c, cmd + 8) as i32, mem_read32(c, cmd + 0xC) as i32, mem_read32(c, cmd + 0x10) as i32]
+}
+
+/// `SETCAMPOS` (`0x02048108`): snap eye and eye goal to `(x, y, z)`.
+unsafe extern "C" fn cmd_setcampos(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let obj = mem_read32(c, SCAM_S + 0x4C);
+    if obj != 0 {
+        let p = cmd_v3(c, cmd_ptr(c));
+        wv(c, obj + 0x14, p);
+        wv(c, SCAM_M + 0x5C, p);
+        mem_write32(c, SCAM_M + 0x48, 1);
+        mem_write32(c, SCAM_M + 0x44, 0);
+        mem_write32(c, SCAM_S + 0x54, 0);
+    }
+    cam_ret(c, lr);
+}
+
+/// `SETCAMTARGET` (`0x02048154`): snap target and target goal to `(x, y, z)`, clear focus.
+unsafe extern "C" fn cmd_setcamtarget(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let obj = mem_read32(c, SCAM_S + 0x4C);
+    if obj != 0 {
+        let p = cmd_v3(c, cmd_ptr(c));
+        wv(c, obj + 0x20, p);
+        wv(c, SCAM_M + 0x68, p);
+        mem_write32(c, SCAM_M + 0x48, 1);
+        mem_write32(c, SCAM_S + 0x64, 0);
+        mem_write16(c, SCAM_S + 0x0C, 0xFFFF);
+    }
+    cam_ret(c, lr);
+}
+
+/// `MOVECAMERA` (`0x02048724`): move eye goal to `(x, y, z)`.
+unsafe extern "C" fn cmd_movecamera(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let p = cmd_v3(c, cmd_ptr(c));
+    wv(c, SCAM_M + 0x5C, p);
+    if mem_read32(c, SCAM_T + 0x34) == 0 {
+        mem_write32(c, SCAM_S + 0x54, mem_read32(c, SCAM_S + 0x30));
+    }
+    mem_write32(c, SCAM_M + 0x48, 1);
+    mem_write32(c, SCAM_M + 0x44, 0);
+    cam_ret(c, lr);
+}
+
+/// `MOVECAMTARGET` (`0x02048ED4`): move target goal to `(x, y, z)`, clear focus.
+unsafe extern "C" fn cmd_movecamtarget(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let p = cmd_v3(c, cmd_ptr(c));
+    wv(c, SCAM_M + 0x68, p);
+    if mem_read32(c, SCAM_T + 0x34) == 0 {
+        mem_write32(c, SCAM_S + 0x64, mem_read32(c, SCAM_S + 0x30));
+    }
+    mem_write32(c, SCAM_M + 0x48, 1);
+    mem_write16(c, SCAM_S + 0x0C, 0xFFFF);
+    cam_ret(c, lr);
+}
+
+/// Shared body for `SETCAMPOS2`, `MOVECAMERA2`, `SETCAMTARGET2`, `MOVECAMTARGET2`:
+/// polar offset `(dist, deg, dy)` relative to character `id`.
+unsafe fn do_cam_polar2(c: *mut Cpu, is_target: bool, is_move: bool, find_ret: u32) {
+    let (sp0, lr) = ((*c).r[13], (*c).r[14]);
+    let cmd = cmd_ptr(c);
+    let id = mem_read32(c, cmd + 8);
+    let dist = mem_read32(c, cmd + 0xC) as i32;
+    let deg = mem_read32(c, cmd + 0x10) as i32;
+    let dy = mem_read32(c, cmd + 0x14) as i32;
+    let ang = crate::nativechar::direction(deg);
+    spend(c, 2); // idiv(deg*0x3243, 180) + mul64
+    let obj = mem_read32(c, SCAM_S + 0x4C);
+    if obj != 0 {
+        (*c).r[13] = sp0.wrapping_sub(24);
+        let ch = call(c, FIND_CHAR, find_ret, [id, (*c).r[1], (*c).r[2], (*c).r[3]]);
+        (*c).r[13] = sp0;
+        if ch != 0 {
+            let sc = crate::nativechar::sincos(c, ang);
+            spend(c, 2); // mul_fx(sin, dist) + mul_fx(cos, dist)
+            let [x, z] = crate::nativechar::polar_xz([mem_read32(c, ch + 0x18) as i32, mem_read32(c, ch + 0x20) as i32], sc, dist);
+            let y = (mem_read32(c, ch + 0x1C) as i32).wrapping_add(dy);
+            let p = [x, y, z];
+            let obj = mem_read32(c, SCAM_S + 0x4C);
+            if !is_target {
+                if !is_move {
+                    wv(c, obj + 0x14, p);
+                    wv(c, SCAM_M + 0x5C, p);
+                    mem_write32(c, SCAM_M + 0x48, 1);
+                    mem_write32(c, SCAM_M + 0x44, 0);
+                    mem_write32(c, SCAM_S + 0x54, 0);
+                } else {
+                    wv(c, SCAM_M + 0x5C, p);
+                    if mem_read32(c, SCAM_T + 0x34) == 0 {
+                        mem_write32(c, SCAM_S + 0x54, mem_read32(c, SCAM_S + 0x30));
+                    }
+                    mem_write32(c, SCAM_M + 0x48, 1);
+                    mem_write32(c, SCAM_M + 0x44, 0);
+                }
+            } else if !is_move {
+                wv(c, obj + 0x20, p);
+                wv(c, SCAM_M + 0x68, p);
+                mem_write32(c, SCAM_M + 0x48, 1);
+                mem_write32(c, SCAM_S + 0x64, 0);
+                mem_write16(c, SCAM_S + 0x0C, 0xFFFF);
+            } else {
+                wv(c, SCAM_M + 0x68, p);
+                if mem_read32(c, SCAM_T + 0x34) == 0 {
+                    mem_write32(c, SCAM_S + 0x64, mem_read32(c, SCAM_S + 0x30));
+                }
+                mem_write32(c, SCAM_M + 0x48, 1);
+                mem_write32(c, SCAM_M + 0x44, 0);
+                mem_write16(c, SCAM_S + 0x0C, 0xFFFF);
+            }
+        }
+    }
+    cam_ret(c, lr);
+}
+
+unsafe extern "C" fn cmd_setcampos2(c: *mut Cpu) {
+    do_cam_polar2(c, false, false, 0x0204_8A57);
+}
+unsafe extern "C" fn cmd_movecamera2(c: *mut Cpu) {
+    do_cam_polar2(c, false, true, 0x0204_8B3F);
+}
+unsafe extern "C" fn cmd_setcamtarget2(c: *mut Cpu) {
+    do_cam_polar2(c, true, false, 0x0204_8C1F);
+}
+unsafe extern "C" fn cmd_movecamtarget2(c: *mut Cpu) {
+    do_cam_polar2(c, true, true, 0x0204_8F47);
+}
+
+/// `SETCAMPOS3` (`0x02048CD0`): snap orbit coordinates `(radius, deg, y)`.
+unsafe extern "C" fn cmd_setcampos3(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let cmd = cmd_ptr(c);
+    let r = mem_read32(c, cmd + 8);
+    let deg = mem_read32(c, cmd + 0xC) as i32;
+    let y = mem_read32(c, cmd + 0x10);
+    let ang = crate::nativechar::direction(deg);
+    spend(c, 2);
+    if mem_read32(c, SCAM_S + 0x4C) != 0 {
+        mem_write32(c, SCAM_M + 0x74, r);
+        mem_write16(c, SCAM_A + 0x38, ang);
+        mem_write32(c, SCAM_M + 0x7C, y);
+        mem_write32(c, SCAM_Q, r);
+        mem_write16(c, SCAM_Q + 4, ang);
+        mem_write32(c, SCAM_Q + 8, y);
+        mem_write32(c, SCAM_M + 0x48, 1);
+        mem_write32(c, SCAM_M + 0x44, 1);
+        mem_write32(c, SCAM_S + 0x54, 0);
+    }
+    cam_ret(c, lr);
+}
+
+/// `MOVECAMERA3` (`0x02048D48`): orbit goal `(radius, deg, y)` when already in orbit mode.
+unsafe extern "C" fn cmd_movecamera3(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    if mem_read32(c, SCAM_M + 0x44) != 0 {
+        let cmd = cmd_ptr(c);
+        let r = mem_read32(c, cmd + 8) as i32;
+        let deg = mem_read32(c, cmd + 0xC) as i32;
+        let y = mem_read32(c, cmd + 0x10) as i32;
+        let ang = crate::nativechar::direction(deg);
+        spend(c, 2);
+        if mem_read32(c, SCAM_S + 0x4C) != 0 {
+            mem_write32(c, SCAM_Q, r as u32);
+            mem_write16(c, SCAM_Q + 4, ang);
+            mem_write32(c, SCAM_Q + 8, y as u32);
+            if mem_read32(c, SCAM_T + 0x34) == 0 {
+                let steps = mem_read32(c, SCAM_S + 0x30) as i32;
+                let cur_r = mem_read32(c, SCAM_M + 0x74) as i32;
+                spend(c, 1);
+                mem_write32(c, SCAM_Q + 0xC, crate::nativechar::idiv(r.wrapping_sub(cur_r), steps) as u32);
+                let cur_a = mem_read16(c, SCAM_A + 0x38) as u16;
+                let da = orbit_angle_diff(ang as u16, cur_a);
+                let steps2 = mem_read32(c, SCAM_S + 0x30);
+                spend(c, 1);
+                mem_write16(c, SCAM_Q + 0x10, crate::nativechar::idiv(da, steps) as u32);
+                let cur_y = mem_read32(c, SCAM_M + 0x7C) as i32;
+                spend(c, 1);
+                mem_write32(c, SCAM_Q + 0x14, crate::nativechar::idiv(y.wrapping_sub(cur_y), steps) as u32);
+                mem_write32(c, SCAM_S + 0x54, steps2);
+            }
+            mem_write32(c, SCAM_M + 0x48, 1);
+        }
+    }
+    cam_ret(c, lr);
+}
+
+/// `CAMTARGET_LOCKON` (`0x020490C8`): lock target onto character `id` with polar offset `(dist, deg, dy)`.
+unsafe extern "C" fn cmd_camtarget_lockon(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let cmd = cmd_ptr(c);
+    let id = mem_read32(c, cmd + 8);
+    let dist = mem_read32(c, cmd + 0xC) as i32;
+    let deg = mem_read32(c, cmd + 0x10) as i32;
+    let dy = mem_read32(c, cmd + 0x14);
+    let ang = crate::nativechar::direction(deg);
+    spend(c, 2);
+    mem_write16(c, SCAM_S + 0x0C, id);
+    let sc = crate::nativechar::sincos(c, ang);
+    spend(c, 2);
+    mem_write32(c, SCAM_Q + 0x30, crate::nativechar::mul_fx(sc.0, dist) as u32);
+    mem_write32(c, SCAM_Q + 0x34, dy);
+    mem_write32(c, SCAM_Q + 0x38, crate::nativechar::mul_fx(sc.1, dist) as u32);
+    mem_write32(c, SCAM_M + 0x48, 1);
+    mem_write32(c, SCAM_M + 0x44, 0);
+    cam_ret(c, lr);
+}
+
+/// `SETFOVY` (`0x02049D60`): set camera `fov_sin` and `fov_cos` from script angle in degrees.
+unsafe extern "C" fn cmd_setfovy(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let obj = mem_read32(c, SCAM_S + 0x4C);
+    if obj != 0 {
+        let deg = mem_read32(c, cmd_ptr(c) + 8) as i32;
+        let ang = crate::nativechar::direction(deg);
+        spend(c, 2);
+        let (s, co) = crate::nativechar::sincos(c, ang);
+        mem_write32(c, obj, s as u32);
+        mem_write32(c, obj + 4, co as u32);
+    }
+    cam_ret(c, lr);
+}
+
+/// `CAM_FANTASISTA` (`0x02049DC4`): set or clear the special effect camera mode.
+unsafe extern "C" fn cmd_cam_fantasista(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let v = mem_read32(c, cmd_ptr(c) + 8) as i32;
+    if v >= 0 {
+        mem_write32(c, SCAM_CYC + 4, 0);
+        mem_write32(c, SCAM_S + 0x58, v as u32);
+        mem_write32(c, SCAM_M + 0x48, 1);
+    } else {
+        mem_write32(c, SCAM_CYC + 4, u32::MAX);
+    }
+    cam_ret(c, lr);
+}
+
+/// `CAMERAMOTION` (`0x0204A090`): hand control to the camera motion player.
+unsafe extern "C" fn cmd_cameramotion(c: *mut Cpu) {
+    let (sp0, lr) = ((*c).r[13], (*c).r[14]);
+    mem_write32(c, SCAM_M + 0x48, 0);
+    (*c).r[13] = sp0.wrapping_sub(8);
+    let cm = call(c, GET_CAM_MOTION, 0x0204_A09D, [SCAM_M, 0, (*c).r[2], (*c).r[3]]);
+    if cm != 0 {
+        let cmd = cmd_ptr(c);
+        let p0 = mem_read32(c, cmd + 8);
+        let p1 = mem_read32(c, cmd + 0xC);
+        call(c, CAM_MOTION_LOAD, 0x0204_A0AD, [cm, p0, p1, (*c).r[3]]);
+        call(c, CAM_MOTION_ENABLE, 0x0204_A0B5, [cm, 1, (*c).r[2], (*c).r[3]]);
+        call(c, CAM_MOTION_PLAY, 0x0204_A0BD, [cm, 1, (*c).r[2], (*c).r[3]]);
+    }
+    (*c).r[13] = sp0;
+    cam_ret(c, lr);
+}
+
+/// `ADD_AUTOCAMERA` (`0x0204A670`): append a 6-word camera preset to the 10-entry table `0x02075C18`.
+unsafe extern "C" fn cmd_add_autocamera(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let idx = mem_read32(c, SCAM_T + 0x58) as i32;
+    if idx < 10 {
+        let cmd = cmd_ptr(c);
+        let base = SCAM_TBL.wrapping_add((idx as u32).wrapping_mul(0x18));
+        for k in 0..6u32 {
+            mem_write32(c, base + 4 * k, mem_read32(c, cmd + 8 + 4 * k));
+        }
+        mem_write32(c, SCAM_T + 0x58, (idx + 1) as u32);
+    }
+    cam_ret(c, lr);
+}
+
 pub fn native_wanted() -> bool {
     crate::nativeflag::on("SUNPETAL_NATIVE_CAMERA")
 }
@@ -802,6 +1106,21 @@ pub fn install_native() {
     crate::machine(|m| {
         m.override_fn(9, SETUP, setup_fn);
         m.override_fn(9, SCRIPT_CAM, script_cam_fn);
+        m.override_fn(9, CMD_SETCAMPOS, cmd_setcampos);
+        m.override_fn(9, CMD_SETCAMTARGET, cmd_setcamtarget);
+        m.override_fn(9, CMD_MOVECAMERA, cmd_movecamera);
+        m.override_fn(9, CMD_SETCAMPOS2, cmd_setcampos2);
+        m.override_fn(9, CMD_MOVECAMERA2, cmd_movecamera2);
+        m.override_fn(9, CMD_SETCAMTARGET2, cmd_setcamtarget2);
+        m.override_fn(9, CMD_SETCAMPOS3, cmd_setcampos3);
+        m.override_fn(9, CMD_MOVECAMERA3, cmd_movecamera3);
+        m.override_fn(9, CMD_MOVECAMTARGET, cmd_movecamtarget);
+        m.override_fn(9, CMD_MOVECAMTARGET2, cmd_movecamtarget2);
+        m.override_fn(9, CMD_CAMTARGET_LOCKON, cmd_camtarget_lockon);
+        m.override_fn(9, CMD_SETFOVY, cmd_setfovy);
+        m.override_fn(9, CMD_CAM_FANTASISTA, cmd_cam_fantasista);
+        m.override_fn(9, CMD_CAMERAMOTION, cmd_cameramotion);
+        m.override_fn(9, CMD_ADD_AUTOCAMERA, cmd_add_autocamera);
     });
 }
 

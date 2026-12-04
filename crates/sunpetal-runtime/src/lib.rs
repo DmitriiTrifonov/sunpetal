@@ -18,6 +18,7 @@ pub mod nativedialog;
 pub mod nativedraw;
 pub mod nativeend;
 pub mod nativeflag;
+pub mod nativefx;
 pub mod nativeinput;
 pub mod nativeload;
 pub mod nativemath;
@@ -26,6 +27,7 @@ pub mod nativestep;
 pub mod nativethin;
 #[cfg(feature = "debug-tools")]
 pub mod nativewalk;
+pub mod nativeworld;
 pub mod nds;
 pub mod savefile;
 #[cfg(feature = "debug-tools")]
