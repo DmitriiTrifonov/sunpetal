@@ -513,7 +513,7 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     }
     if crate::nativechar::wanted() {
         crate::nativechar::install();
-        note("native characters: finder, SETCHARPOS, SETDIRECTION, SETMOTION");
+        note("native characters: finder, script commands, motion/tick, G3D clip controller");
     }
     if crate::nativedraw::wanted() {
         crate::nativedraw::install();
