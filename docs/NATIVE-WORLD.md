@@ -89,3 +89,18 @@
 - `ps2room auto` на `C02_01` (`press UP 40`, проверка `nativewalk::after_hero_tick`): `SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE_WORLD=herowalk` **байт-в-байт равны ARM**.
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).
+
+## Э6.4 Библиотека коллизий меша `.dsl` (2026-12-04)
+
+Добавлено в `crates/sunpetal-runtime/src/nativeworld.rs` (1786 строк, итого 24 перехвата; новые ключи для бисекции: `dsl_floor`, `dsl_ray_cell`, `dsl_ray`, `dsl_seg_tri`, `dsl_sph_seg`, `dsl_sph_tri`, `dsl_sph_cell`, `dsl_sph`):
+- `0x0201DEFC` (`dsl_floor`): поиск высоты пола по пространственной сетке `.dsl` (режимы 0 — ближайший, 1 — строго ниже, 2 — строго выше, проверка треугольников через `0x0201DDD4`).
+- `0x0201E044` (`dsl_ray_cell`) и `0x0201E100` (`dsl_ray`): пересечение отрезка с треугольниками ячейки и обход ячеек сетки вдоль отрезка `p0..p1` (с точной репликацией `MATH_ABS(FX_Whole)` для индексов сетки и двойного `VEC_Mag`).
+- `0x0201E380` (`dsl_seg_tri`): пересечение отрезка с треугольником (отсечение по плоскости `dsl_seg_plane_reject`, параметр `t` через `FX_Div`, точка через `VEC_MultAdd`, проверка 3 рёбер).
+- `0x0201E454` (`dsl_sph_seg`) и `0x0201E594` (`dsl_sph_tri`): пересечение сферы с отрезком и треугольником (проекция на плоскость, проверка рёбер и внутренней области).
+- `0x0201E6AC` (`dsl_sph_cell`) и `0x0201E7A4` (`dsl_sph`): проверка коллизии сферы со стенами (`|ny| != 0x1000`) в ячейках начальной и конечной точек (`pos` и `pos + vel`).
+
+**КТ (авто, 2026-12-04):**
+- Юнит-тесты `nativeworld::tests`: 8/8 (`dsl_seg_plane_reject`, `dsl_floor_mode_dist` + 6 из Э6.2–Э6.3).
+- Живая ходьба со стенами и полом на `C02_01` и `C08_02` (`artifacts/e64/`): кадры и JSON состояния `SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1` **байт-в-байт равны ARM**.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).

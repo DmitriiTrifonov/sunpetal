@@ -13,6 +13,14 @@ const WALK_LOCK: u32 = 0x0206_B478; // != 0 zeroes hero velocity
 
 const CHECK_MAP: u32 = 0x0202_5D89;
 const SPHERES_HIT: u32 = 0x0201_DB89;
+const DSL_FLOOR_Y: u32 = 0x0201_DEFD;
+const DSL_RAY_CELL: u32 = 0x0201_E045;
+const DSL_RAY_CAST: u32 = 0x0201_E101;
+const DSL_SEG_TRI: u32 = 0x0201_E381;
+const DSL_SPH_SEG: u32 = 0x0201_E455;
+const DSL_SPH_TRI: u32 = 0x0201_E595;
+const DSL_SPH_CELL: u32 = 0x0201_E6AD;
+const DSL_SPH_CAST: u32 = 0x0201_E7A5;
 const VEC3_DOT_SAFE: u32 = 0x0201_FE79;
 const VEC3_IS_ZERO: u32 = 0x0201_FED5;
 const MAT22_MUL: u32 = 0x0201_FEF1;
@@ -31,10 +39,17 @@ const MAP_STAGE_ANIM: u32 = 0x0202_AEDD;
 // ARM / Thumb helpers kept on the ARM side (NitroSDK / G3D / water / soft-float)
 const FX_DIV: u32 = 0x0200_293C; // ARM FX_Div (updates HW divider registers)
 const VEC_DOT: u32 = 0x0200_2B7C; // ARM VEC_DotProduct (native under NATIVE_MATH)
+const VEC_MAG: u32 = 0x0200_2C3C; // ARM VEC_Mag (updates HW sqrt registers)
+const VEC_MULT_ADD: u32 = 0x0200_2EE0; // ARM VEC_MultAdd(scale, v1, v2, out)
 const FX_ATAN2: u32 = 0x0200_3014; // ARM FX_Atan2
+const MEM_COPY: u32 = 0x0200_9624; // ARM MI_CpuCopy8(src, dst, len)
 const AEABI_FDIV: u32 = 0x0201_87FC; // ARM soft-float division
 const AEABI_F2IZ: u32 = 0x0201_8BB4; // ARM soft-float f32 -> i32
 const AEABI_I2F: u32 = 0x0201_8BE8; // ARM soft-float i32 -> f32
+const DSL_TRI_Y: u32 = 0x0201_DDD5; // Thumb triangle XZ containment + Y solve
+const VEC_SUB: u32 = 0x0201_FDC5; // Thumb VEC_Subtract wrapper
+const VEC_ADD: u32 = 0x0201_FDD9; // Thumb VEC_Add wrapper
+const VEC_CROSS: u32 = 0x0201_FE8D; // Thumb VEC_CrossProduct wrapper
 const ANIM_SET: u32 = 0x0201_EF65; // Thumb G3D clip set (native under NATIVE_CHARS)
 const ANIM_TICK: u32 = 0x0201_F1A1; // Thumb G3D clip tick (native under NATIVE_CHARS)
 const MODEL_DRAW: u32 = 0x0201_F229; // Thumb G3D model draw
@@ -885,9 +900,732 @@ unsafe extern "C" fn hero_walk_tick(c: *mut Cpu) {
     crate::nativewalk::after_hero_tick(c);
 }
 
+// ---- Э6.4: .dsl collision mesh query library (0x0201DEFC..0x0201E9A8) ----
+
+const F32_4096: u32 = 0x4580_0000; // 4096.0f32
+const TRI_STRIDE: u32 = 0x38;
+
+/// Converts fixed-point `val` to signed integer cell index via ARM soft-float `i2f(val) / 4096.0 -> i32`.
+unsafe fn fx_to_grid_signed(c: *mut Cpu, val: u32, r_i2f: u32, r_fdiv: u32, r_f2iz: u32) -> i32 {
+    let f = call(c, AEABI_I2F, r_i2f, [val, 0, 0, 0]);
+    let q = call(c, AEABI_FDIV, r_fdiv, [f, F32_4096, 0, 0]);
+    call(c, AEABI_F2IZ, r_f2iz, [q, 0, 0, 0]) as i32
+}
+
+/// Exact ARM `MATH_ABS(FX_Whole(val))` pattern used by `0x0201E100` and `0x0201E7A4`.
+unsafe fn fx_to_grid_abs(c: *mut Cpu, val: u32, r1: [u32; 3], r_neg: [u32; 3], r_pos: [u32; 3]) -> i32 {
+    let t = fx_to_grid_signed(c, val, r1[0], r1[1], r1[2]);
+    if t < 0 {
+        fx_to_grid_signed(c, val, r_neg[0], r_neg[1], r_neg[2]).wrapping_neg()
+    } else {
+        fx_to_grid_signed(c, val, r_pos[0], r_pos[1], r_pos[2])
+    }
+}
+
+/// Exact ARM `MATH_ABS(VEC_Mag(v))` pattern (evaluates `VEC_Mag` twice, matching HW sqrt & polls).
+unsafe fn vec_mag_abs(c: *mut Cpu, v: u32, r1: u32, r_neg: u32, r_pos: u32) -> i32 {
+    let m = call(c, VEC_MAG, r1, [v, 0, 0, 0]) as i32;
+    if m < 0 {
+        (call(c, VEC_MAG, r_neg, [v, 0, 0, 0]) as i32).wrapping_neg()
+    } else {
+        call(c, VEC_MAG, r_pos, [v, 0, 0, 0]) as i32
+    }
+}
+
+/// Plane-segment side rejection from `0x0201E380` (`num = dot(v0 - p0, n)`, `den = dot(p1 - p0, n)`).
+pub fn dsl_seg_plane_reject(num: i32, den: i32) -> bool {
+    (num < 0 && den > num) || den > 0 || (den == 0 && num != 0)
+}
+
+/// Floor distance filter from `0x0201DEFC` (`mode`: 0 = nearest, 1 = strictly below, 2 = strictly above).
+pub fn dsl_floor_mode_dist(mode: i32, y: i32, py: i32, prev_dist: i32) -> Option<i32> {
+    match mode {
+        0 => {
+            let d = y.wrapping_sub(py);
+            Some(if d < 0 { d.wrapping_neg() } else { d })
+        }
+        1 => (py > y).then(|| py.wrapping_sub(y)),
+        2 => (py < y).then(|| y.wrapping_sub(py)),
+        _ => Some(prev_dist),
+    }
+}
+
+/// `0x0201DEFC(grid, pos, out_y, mode) -> 0|1`: floor height query in the spatial grid cell of `pos`.
+unsafe extern "C" fn dsl_floor_y_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let grid = (*c).r[0];
+    let pos = (*c).r[1];
+    let out_y = (*c).r[2];
+    let mode = (*c).r[3] as i32;
+    let sp0 = (*c).r[13];
+
+    if out_y != 0 {
+        mem_write32(c, out_y, 0);
+    }
+    if grid == 0 || pos == 0 {
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let sp = sp0.wrapping_sub(0x08);
+    (*c).r[13] = sp;
+    let sp_y = sp;
+
+    let px = mem_read32(c, pos) as i32;
+    let min_x = mem_read32(c, grid + 0x14) as i32;
+    let cell_x = mem_read32(c, grid + 0x20);
+    let gx_fx = call(c, FX_DIV, 0x0201_DF39, [px.wrapping_sub(min_x) as u32, cell_x, 0, 0]);
+
+    let pz = mem_read32(c, pos + 8) as i32;
+    let min_z = mem_read32(c, grid + 0x1C) as i32;
+    let cell_z = mem_read32(c, grid + 0x28);
+    let gz_fx = call(c, FX_DIV, 0x0201_DF4B, [pz.wrapping_sub(min_z) as u32, cell_z, 0, 0]);
+
+    let gx = fx_to_grid_signed(c, gx_fx, 0x0201_DF53, 0x0201_DF59, 0x0201_DF5D);
+    let gz = fx_to_grid_signed(c, gz_fx, 0x0201_DF65, 0x0201_DF6B, 0x0201_DF6F);
+
+    let nx = mem_read32(c, grid + 0x08) as i32;
+    let nz = mem_read32(c, grid + 0x10) as i32;
+    if gx >= nx || gz >= nz || gx < 0 || gz < 0 {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let mut best_y = mem_read32(c, pos + 4) as i32;
+    let mut best_dist = 0xFA_i32 << 14;
+    let mut found = 0u32;
+    let mut dist = 0i32;
+
+    let cells = mem_read32(c, grid + 0x44);
+    let cell = cells.wrapping_add((gx as u32) << 3).wrapping_add(((gz.wrapping_mul(nx)) as u32) << 3);
+    let count = mem_read32(c, cell) as i32;
+    if count > 0 {
+        let mut i = 0i32;
+        loop {
+            let indices = mem_read32(c, cell + 4);
+            let tri_idx = mem_read32(c, indices.wrapping_add((i as u32) * 4)) as i32;
+            if tri_idx != -1 {
+                let tris = mem_read32(c, grid + 0x4C);
+                let tri = tris.wrapping_add((tri_idx as u32).wrapping_mul(TRI_STRIDE));
+                if (mem_read32(c, tri + 0x2C) as i32) > 0 {
+                    let hit = call(c, DSL_TRI_Y, 0x0201_DFD5, [tri, pos, sp_y, 0]);
+                    if hit == 1 {
+                        let y = mem_read32(c, sp_y) as i32;
+                        let py = mem_read32(c, pos + 4) as i32;
+                        if let Some(d) = dsl_floor_mode_dist(mode, y, py, dist) {
+                            dist = d;
+                            if dist < best_dist && dist >= 0 {
+                                best_dist = dist;
+                                best_y = y;
+                            }
+                            found = 1;
+                        }
+                    }
+                }
+            }
+            i += 1;
+            let cur_count = mem_read32(c, cell) as i32;
+            if i < cur_count {
+                crate::nativechar::spend(c, 1);
+            } else {
+                break;
+            }
+        }
+    }
+
+    if out_y != 0 {
+        mem_write32(c, out_y, best_y as u32);
+    }
+    (*c).r[13] = sp0;
+    (*c).r[0] = found;
+    ret(c, lr);
+}
+
+/// `0x0201E044(grid, p0, p1, out_tri, [sp+0]: out_hit, [sp+4]: gx, [sp+8]: gz) -> 0|1`:
+/// closest segment-triangle hit in a single spatial grid cell.
+unsafe extern "C" fn dsl_ray_cell_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let grid = (*c).r[0];
+    let p0 = (*c).r[1];
+    let p1 = (*c).r[2];
+    let out_tri = (*c).r[3];
+    let sp0 = (*c).r[13];
+    let out_hit = mem_read32(c, sp0);
+    let gx = mem_read32(c, sp0 + 4) as i32;
+    let gz = mem_read32(c, sp0 + 8) as i32;
+
+    let sp = sp0.wrapping_sub(0x20);
+    (*c).r[13] = sp;
+    let sp_diff = sp;
+    let sp_hit = sp + 0x0C;
+
+    let cells = mem_read32(c, grid + 0x44);
+    let nx = mem_read32(c, grid + 0x08) as i32;
+    let cell = cells.wrapping_add((gx as u32) << 3).wrapping_add(((gz.wrapping_mul(nx)) as u32) << 3);
+
+    let mut best_dist = 0x19_i32 << 14;
+    let mut found = 0u32;
+    let count = mem_read32(c, cell) as i32;
+    if count > 0 {
+        let mut i = 0i32;
+        loop {
+            let indices = mem_read32(c, cell + 4);
+            let tri_idx = mem_read32(c, indices.wrapping_add((i as u32) * 4)) as i32;
+            if tri_idx != -1 {
+                let tris = mem_read32(c, grid + 0x4C);
+                let tri = tris.wrapping_add((tri_idx as u32).wrapping_mul(TRI_STRIDE));
+                let hit = call(c, DSL_SEG_TRI, 0x0201_E0A1, [tri, p0, p1, sp_hit]);
+                if hit == 1 {
+                    call(c, VEC_SUB, 0x0201_E0AF, [p0, sp_hit, sp_diff, 0]);
+                    let dist = vec_mag_abs(c, sp_diff, 0x0201_E0B5, 0x0201_E0BF, 0x0201_E0C7);
+                    if best_dist > dist {
+                        best_dist = dist;
+                        if out_hit != 0 {
+                            mem_write32(c, out_hit, mem_read32(c, sp_hit));
+                            mem_write32(c, out_hit + 4, mem_read32(c, sp_hit + 4));
+                            mem_write32(c, out_hit + 8, mem_read32(c, sp_hit + 8));
+                        }
+                        if out_tri != 0 {
+                            mem_write32(c, out_tri, tri);
+                        }
+                        found = 1;
+                    }
+                }
+            }
+            i += 1;
+            let cur_count = mem_read32(c, cell) as i32;
+            if i < cur_count {
+                crate::nativechar::spend(c, 1);
+            } else {
+                break;
+            }
+        }
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = found;
+    ret(c, lr);
+}
+
+/// `0x0201E100(grid, p0, p1, out_tri, [sp+0]: out_hit) -> 0|1`:
+/// segment cast across the spatial grid cells spanned by `p0..p1`.
+unsafe extern "C" fn dsl_ray_cast_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let grid = (*c).r[0];
+    let p0 = (*c).r[1];
+    let p1 = (*c).r[2];
+    let out_tri = (*c).r[3];
+    let sp0 = (*c).r[13];
+    let out_hit = mem_read32(c, sp0);
+
+    if grid == 0 || p0 == 0 || p1 == 0 {
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let sp = sp0.wrapping_sub(0x10);
+    (*c).r[13] = sp;
+
+    let min_x = mem_read32(c, grid + 0x14) as i32;
+    let cell_x = mem_read32(c, grid + 0x20);
+    let min_z = mem_read32(c, grid + 0x1C) as i32;
+    let cell_z = mem_read32(c, grid + 0x28);
+
+    let p0x = mem_read32(c, p0) as i32;
+    let gx0_fx = call(c, FX_DIV, 0x0201_E137, [p0x.wrapping_sub(min_x) as u32, cell_x, 0, 0]);
+    let p0z = mem_read32(c, p0 + 8) as i32;
+    let gz0_fx = call(c, FX_DIV, 0x0201_E14B, [p0z.wrapping_sub(min_z) as u32, cell_z, 0, 0]);
+
+    let gx0 = fx_to_grid_abs(c, gx0_fx, [0x0201_E153, 0x0201_E159, 0x0201_E15D], [0x0201_E167, 0x0201_E16D, 0x0201_E171], [0x0201_E17B, 0x0201_E181, 0x0201_E185]);
+    let gz0 = fx_to_grid_abs(c, gz0_fx, [0x0201_E18F, 0x0201_E195, 0x0201_E199], [0x0201_E1A3, 0x0201_E1A9, 0x0201_E1AD], [0x0201_E1B7, 0x0201_E1BD, 0x0201_E1C1]);
+
+    let nx = mem_read32(c, grid + 0x08) as i32;
+    let nz = mem_read32(c, grid + 0x10) as i32;
+    if gx0 >= nx || gz0 >= nz || gx0 < 0 || gz0 < 0 {
+        if out_hit != 0 {
+            mem_write32(c, out_hit, mem_read32(c, p0));
+            mem_write32(c, out_hit + 4, mem_read32(c, p0 + 4));
+            mem_write32(c, out_hit + 8, mem_read32(c, p0 + 8));
+        }
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    let p1x = mem_read32(c, p1) as i32;
+    let gx1_fx = call(c, FX_DIV, 0x0201_E219, [p1x.wrapping_sub(min_x) as u32, cell_x, 0, 0]);
+    let p1z = mem_read32(c, p1 + 8) as i32;
+    let gz1_fx = call(c, FX_DIV, 0x0201_E22D, [p1z.wrapping_sub(min_z) as u32, cell_z, 0, 0]);
+
+    let gx1 = fx_to_grid_abs(c, gx1_fx, [0x0201_E235, 0x0201_E23B, 0x0201_E23F], [0x0201_E249, 0x0201_E24F, 0x0201_E253], [0x0201_E25D, 0x0201_E263, 0x0201_E267]);
+    let gz1 = fx_to_grid_abs(c, gz1_fx, [0x0201_E26F, 0x0201_E275, 0x0201_E279], [0x0201_E283, 0x0201_E289, 0x0201_E28D], [0x0201_E297, 0x0201_E29D, 0x0201_E2A1]);
+
+    if gx1 >= nx || gz1 >= nz || gx1 < 0 || gz1 < 0 {
+        if out_hit != 0 {
+            mem_write32(c, out_hit, mem_read32(c, p0));
+            mem_write32(c, out_hit + 4, mem_read32(c, p0 + 4));
+            mem_write32(c, out_hit + 8, mem_read32(c, p0 + 8));
+        }
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    mem_write32(c, sp, out_hit);
+    mem_write32(c, sp + 4, gx0 as u32);
+    mem_write32(c, sp + 8, gz0 as u32);
+    let mut res = call(c, DSL_RAY_CELL, 0x0201_E2F9, [grid, p0, p1, out_tri]);
+
+    if res == 0 && (gx0 != gx1 || gz0 != gz1) {
+        mem_write32(c, sp, out_hit);
+        mem_write32(c, sp + 4, gx1 as u32);
+        mem_write32(c, sp + 8, gz1 as u32);
+        res = call(c, DSL_RAY_CELL, 0x0201_E319, [grid, p0, p1, out_tri]);
+    }
+
+    if res == 0 {
+        let (min_gx, max_gx) = if gx0 > gx1 { (gx1, gx0) } else { (gx0, gx1) };
+        let (min_gz, max_gz) = if gz0 > gz1 { (gz1, gz0) } else { (gz0, gz1) };
+        let mut z = min_gz;
+        'outer: while z <= max_gz {
+            let mut x = min_gx;
+            while x <= max_gx {
+                if !((x == min_gx && z == min_gz) || (x == max_gx && z == max_gz)) {
+                    mem_write32(c, sp, out_hit);
+                    mem_write32(c, sp + 4, x as u32);
+                    mem_write32(c, sp + 8, z as u32);
+                    res = call(c, DSL_RAY_CELL, 0x0201_E365, [grid, p0, p1, out_tri]);
+                    if res == 1 {
+                        break 'outer;
+                    }
+                }
+                x += 1;
+                if x <= max_gx {
+                    crate::nativechar::spend(c, 1);
+                }
+            }
+            if res == 1 {
+                break;
+            }
+            z += 1;
+            if z <= max_gz {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = res;
+    ret(c, lr);
+}
+
+/// `0x0201E380(tri, p0, p1, out_hit) -> 0|1`: segment vs triangle intersection.
+unsafe extern "C" fn dsl_seg_tri_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let tri = (*c).r[0];
+    let p0 = (*c).r[1];
+    let p1 = (*c).r[2];
+    let out_hit = (*c).r[3];
+    let sp0 = (*c).r[13];
+
+    let sp = sp0.wrapping_sub(0x30);
+    (*c).r[13] = sp;
+    let sp_e = sp; // 0x00..0x0C
+    let sp_u = sp + 0x0C; // 0x0C..0x18
+    let sp_dir = sp + 0x18; // 0x18..0x24
+    let sp_e0 = sp + 0x24; // 0x24..0x30
+
+    let n = tri + 0x28;
+    call(c, VEC_SUB, 0x0201_E395, [tri + 4, p0, sp_e0, 0]);
+    call(c, VEC_SUB, 0x0201_E39F, [p1, p0, sp_dir, 0]);
+    let num = call(c, VEC3_DOT_SAFE, 0x0201_E3A9, [sp_e0, n, 0, 0]) as i32;
+    let den = call(c, VEC3_DOT_SAFE, 0x0201_E3B5, [sp_dir, n, 0, 0]) as i32;
+
+    if dsl_seg_plane_reject(num, den) {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    if out_hit != 0 {
+        let t = if den == 0 && num == 0 { 0 } else { call(c, FX_DIV, 0x0201_E3ED, [num as u32, den as u32, 0, 0]) as i32 };
+        if !(0..=0x1000).contains(&t) {
+            (*c).r[13] = sp0;
+            (*c).r[0] = 0;
+            ret(c, lr);
+            return;
+        }
+        call(c, VEC_MULT_ADD, 0x0201_E409, [t as u32, sp_dir, p0, out_hit]);
+    }
+
+    let mut prev = tri + 0x1C;
+    let mut cur = tri + 0x04;
+    let mut i = 0;
+    loop {
+        call(c, VEC_SUB, 0x0201_E421, [out_hit, prev, sp_u, 0]);
+        call(c, VEC_SUB, 0x0201_E42B, [prev, cur, sp_e, 0]);
+        call(c, VEC_CROSS, 0x0201_E435, [sp_u, sp_e, sp_u, 0]);
+        let d = call(c, VEC3_DOT_SAFE, 0x0201_E43D, [sp_u, n, 0, 0]) as i32;
+        if d < 0 {
+            (*c).r[13] = sp0;
+            (*c).r[0] = 0;
+            ret(c, lr);
+            return;
+        }
+        prev = cur;
+        cur += 0x0C;
+        i += 1;
+        if i < 3 {
+            crate::nativechar::spend(c, 1);
+        } else {
+            break;
+        }
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = 1;
+    ret(c, lr);
+}
+
+/// `0x0201E454(center, radius, a, b, [sp+0]: out_pt) -> 0|1`: sphere vs line segment intersection.
+unsafe extern "C" fn dsl_sphere_seg_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let center = (*c).r[0];
+    let radius = (*c).r[1] as i32;
+    let a = (*c).r[2];
+    let b = (*c).r[3];
+    let sp0 = (*c).r[13];
+    let out_pt = mem_read32(c, sp0);
+
+    let sp = sp0.wrapping_sub(0x40);
+    (*c).r[13] = sp;
+    let sp_diff = sp + 0x04;
+    let sp_proj = sp + 0x10;
+    let sp_ab = sp + 0x1C;
+    let sp_cb = sp + 0x28;
+    let sp_ca = sp + 0x34;
+
+    let r2 = fx_mul(radius, radius);
+    crate::nativechar::spend(c, 1); // blx 0x0201929C
+
+    call(c, VEC_SUB, 0x0201_E485, [center, a, sp_ca, 0]);
+    if (call(c, VEC3_DOT_SAFE, 0x0201_E48D, [sp_ca, sp_ca, 0, 0]) as i32) < r2 {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    call(c, VEC_SUB, 0x0201_E4A1, [center, b, sp_cb, 0]);
+    if (call(c, VEC3_DOT_SAFE, 0x0201_E4A9, [sp_cb, sp_cb, 0, 0]) as i32) < r2 {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    call(c, VEC_SUB, 0x0201_E4BD, [b, a, sp_ab, 0]);
+    if call(c, VEC3_IS_ZERO, 0x0201_E4C3, [sp_ab, 0, 0, 0]) != 0 {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let num = call(c, VEC3_DOT_SAFE, 0x0201_E4D5, [sp_ca, sp_ab, 0, 0]);
+    let den = call(c, VEC3_DOT_SAFE, 0x0201_E4DF, [sp_ab, sp_ab, 0, 0]);
+    let t = call(c, FX_DIV, 0x0201_E4E7, [num, den, 0, 0]) as i32;
+    if !(0..=0x1000).contains(&t) {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let abx = mem_read32(c, sp_ab) as i32;
+    let aby = mem_read32(c, sp_ab + 4) as i32;
+    let abz = mem_read32(c, sp_ab + 8) as i32;
+    mem_write32(c, sp_proj, fx_mul(abx, t) as u32);
+    mem_write32(c, sp_proj + 4, fx_mul(aby, t) as u32);
+    mem_write32(c, sp_proj + 8, fx_mul(abz, t) as u32);
+    crate::nativechar::spend(c, 3); // 3x blx 0x0201929C
+
+    call(c, VEC_ADD, 0x0201_E565, [a, sp_proj, sp_proj, 0]);
+    call(c, VEC_SUB, 0x0201_E56F, [center, sp_proj, sp_diff, 0]);
+    if (call(c, VEC3_DOT_SAFE, 0x0201_E577, [sp_diff, sp_diff, 0, 0]) as i32) <= r2 {
+        if out_pt != 0 {
+            call(c, MEM_COPY, 0x0201_E589, [sp_proj, out_pt, 12, 0]);
+        }
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = 0;
+    ret(c, lr);
+}
+
+/// `0x0201E594(tri, center, radius, out_pt) -> 0|1`: sphere vs triangle intersection.
+unsafe extern "C" fn dsl_sphere_tri_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let tri = (*c).r[0];
+    let center = (*c).r[1];
+    let radius = (*c).r[2] as i32;
+    let out_pt = (*c).r[3];
+    let sp0 = (*c).r[13];
+
+    let sp = sp0.wrapping_sub(0x44);
+    (*c).r[13] = sp;
+    // [sp+0] is used as 5th stack arg for dsl_sphere_seg
+    let sp_cr = sp + 0x14;
+    let sp_e = sp + 0x20;
+    let sp_u = sp + 0x2C;
+    let sp_proj = sp + 0x38;
+
+    let n = tri + 0x28;
+    call(c, VEC_SUB, 0x0201_E5A9, [tri + 4, center, sp_u, 0]);
+    let dist = call(c, VEC3_DOT_SAFE, 0x0201_E5B3, [sp_u, n, 0, 0]) as i32;
+    // blx 0x02018BE8 (i2f) + blx 0x0201872C (fcmp < 0.0f): exact equivalent for any i32 is dist < 0
+    crate::nativechar::spend(c, 2);
+    let abs_dist = if dist < 0 { dist.wrapping_neg() } else { dist };
+    if radius < abs_dist {
+        (*c).r[13] = sp0;
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let nx = mem_read32(c, n) as i32;
+    let ny = mem_read32(c, n + 4) as i32;
+    let nz = mem_read32(c, n + 8) as i32;
+    mem_write32(c, sp_proj, fx_mul(nx, dist) as u32);
+    mem_write32(c, sp_proj + 4, fx_mul(ny, dist) as u32);
+    mem_write32(c, sp_proj + 8, fx_mul(nz, dist) as u32);
+    crate::nativechar::spend(c, 3); // 3x blx 0x0201929C
+    call(c, VEC_ADD, 0x0201_E639, [sp_proj, center, sp_proj, 0]);
+
+    let mut prev = tri + 0x1C;
+    let mut cur = tri + 0x04;
+    let mut i = 0;
+    loop {
+        call(c, VEC_SUB, 0x0201_E655, [sp_proj, prev, sp_u, 0]);
+        call(c, VEC_SUB, 0x0201_E65F, [prev, cur, sp_e, 0]);
+        mem_write32(c, sp, sp_proj);
+        if call(c, DSL_SPH_SEG, 0x0201_E66F, [center, radius as u32, prev, cur]) != 0 {
+            break;
+        }
+        call(c, VEC_CROSS, 0x0201_E67D, [sp_u, sp_e, sp_cr, 0]);
+        if (call(c, VEC3_DOT_SAFE, 0x0201_E685, [sp_cr, n, 0, 0]) as i32) < 0 {
+            (*c).r[13] = sp0;
+            (*c).r[0] = 0;
+            ret(c, lr);
+            return;
+        }
+        prev = cur;
+        cur += 0x0C;
+        i += 1;
+        if i < 3 {
+            crate::nativechar::spend(c, 1);
+        } else {
+            break;
+        }
+    }
+
+    if out_pt != 0 {
+        call(c, MEM_COPY, 0x0201_E6A7, [sp_proj, out_pt, 12, 0]);
+    }
+    (*c).r[13] = sp0;
+    (*c).r[0] = 1;
+    ret(c, lr);
+}
+
+/// `0x0201E6AC(grid, pos, vel, radius, [sp+0]: out_tri, [sp+4]: out_hit, [sp+8]: gx, [sp+12]: gz) -> 0|1`:
+/// closest wall sphere-triangle hit in a single spatial grid cell.
+unsafe extern "C" fn dsl_sphere_cell_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let grid = (*c).r[0];
+    let pos = (*c).r[1];
+    let vel = (*c).r[2];
+    let radius = (*c).r[3];
+    let sp0 = (*c).r[13];
+    let out_tri = mem_read32(c, sp0);
+    let out_hit = mem_read32(c, sp0 + 4);
+    let gx = mem_read32(c, sp0 + 8) as i32;
+    let gz = mem_read32(c, sp0 + 12) as i32;
+
+    let sp = sp0.wrapping_sub(0x28);
+    (*c).r[13] = sp;
+    let sp_center = sp; // 0x00..0x0C
+    let sp_diff = sp + 0x0C; // 0x0C..0x18
+    let sp_hit = sp + 0x18; // 0x18..0x24
+
+    call(c, VEC_ADD, 0x0201_E6CF, [pos, vel, sp_center, 0]);
+    let vel_zero = call(c, VEC3_IS_ZERO, 0x0201_E6D5, [vel, 0, 0, 0]);
+
+    let cells = mem_read32(c, grid + 0x44);
+    let nx = mem_read32(c, grid + 0x08) as i32;
+    let cell = cells.wrapping_add((gx as u32) << 3).wrapping_add(((gz.wrapping_mul(nx)) as u32) << 3);
+
+    let mut best_dist = 0x19_i32 << 14;
+    let mut found = 0u32;
+    let count = mem_read32(c, cell) as i32;
+    if count > 0 {
+        let mut i = 0i32;
+        loop {
+            let indices = mem_read32(c, cell + 4);
+            let tri_idx = mem_read32(c, indices.wrapping_add((i as u32) * 4)) as i32;
+            if tri_idx != -1 {
+                let tris = mem_read32(c, grid + 0x4C);
+                let tri = tris.wrapping_add((tri_idx as u32).wrapping_mul(TRI_STRIDE));
+                let ny = mem_read32(c, tri + 0x2C) as i32;
+                let abs_ny = if ny < 0 { ny.wrapping_neg() } else { ny };
+                if abs_ny != 0x1000 {
+                    let dot = call(c, VEC3_DOT_SAFE, 0x0201_E72D, [vel, tri + 0x28, 0, 0]) as i32;
+                    if !(dot > 0 && vel_zero == 0) {
+                        let hit = call(c, DSL_SPH_TRI, 0x0201_E743, [tri, sp_center, radius, sp_hit]);
+                        if hit == 1 {
+                            call(c, VEC_SUB, 0x0201_E751, [sp_center, sp_hit, sp_diff, 0]);
+                            let dist = vec_mag_abs(c, sp_diff, 0x0201_E757, 0x0201_E761, 0x0201_E769);
+                            if best_dist > dist {
+                                best_dist = dist;
+                                if out_hit != 0 {
+                                    mem_write32(c, out_hit, mem_read32(c, sp_hit));
+                                    mem_write32(c, out_hit + 4, mem_read32(c, sp_hit + 4));
+                                    mem_write32(c, out_hit + 8, mem_read32(c, sp_hit + 8));
+                                }
+                                if out_tri != 0 {
+                                    mem_write32(c, out_tri, tri);
+                                }
+                                found = 1;
+                            }
+                        }
+                    }
+                }
+            }
+            i += 1;
+            let cur_count = mem_read32(c, cell) as i32;
+            if i < cur_count {
+                crate::nativechar::spend(c, 1);
+            } else {
+                break;
+            }
+        }
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = found;
+    ret(c, lr);
+}
+
+/// `0x0201E7A4(grid, pos, vel, radius, [sp+0]: out_tri, [sp+4]: out_hit) -> 0|1`:
+/// sphere collision query across start and end grid cells (`pos` and `pos + vel`).
+unsafe extern "C" fn dsl_sphere_cast_hook(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let grid = (*c).r[0];
+    let pos = (*c).r[1];
+    let vel = (*c).r[2];
+    let radius = (*c).r[3];
+    let sp0 = (*c).r[13];
+    let out_tri = mem_read32(c, sp0);
+    let out_hit = mem_read32(c, sp0 + 4);
+
+    if grid == 0 || pos == 0 || vel == 0 {
+        (*c).r[0] = 0;
+        ret(c, lr);
+        return;
+    }
+
+    let sp = sp0.wrapping_sub(0x14);
+    (*c).r[13] = sp;
+
+    let min_x = mem_read32(c, grid + 0x14) as i32;
+    let cell_x = mem_read32(c, grid + 0x20);
+    let min_z = mem_read32(c, grid + 0x1C) as i32;
+    let cell_z = mem_read32(c, grid + 0x28);
+
+    let px = mem_read32(c, pos) as i32;
+    let gx0_fx = call(c, FX_DIV, 0x0201_E7D1, [px.wrapping_sub(min_x) as u32, cell_x, 0, 0]);
+    let pz = mem_read32(c, pos + 8) as i32;
+    let gz0_fx = call(c, FX_DIV, 0x0201_E7DF, [pz.wrapping_sub(min_z) as u32, cell_z, 0, 0]);
+
+    let gx0 = fx_to_grid_abs(c, gx0_fx, [0x0201_E7E7, 0x0201_E7ED, 0x0201_E7F1], [0x0201_E7FB, 0x0201_E801, 0x0201_E805], [0x0201_E811, 0x0201_E817, 0x0201_E81B]);
+    let gz0 = fx_to_grid_abs(c, gz0_fx, [0x0201_E823, 0x0201_E829, 0x0201_E82D], [0x0201_E837, 0x0201_E83D, 0x0201_E841], [0x0201_E84D, 0x0201_E853, 0x0201_E857]);
+
+    let nx = mem_read32(c, grid + 0x08) as i32;
+    let nz = mem_read32(c, grid + 0x10) as i32;
+    if gx0 >= nx || gz0 >= nz || gx0 < 0 || gz0 < 0 {
+        if out_hit != 0 {
+            mem_write32(c, out_hit, mem_read32(c, pos));
+            mem_write32(c, out_hit + 4, mem_read32(c, pos + 4));
+            mem_write32(c, out_hit + 8, mem_read32(c, pos + 8));
+        }
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    let vx = mem_read32(c, vel) as i32;
+    let px2 = mem_read32(c, pos) as i32;
+    let gx1_fx = call(c, FX_DIV, 0x0201_E8A3, [vx.wrapping_add(px2).wrapping_sub(min_x) as u32, cell_x, 0, 0]);
+    let vz = mem_read32(c, vel + 8) as i32;
+    let pz2 = mem_read32(c, pos + 8) as i32;
+    let gz1_fx = call(c, FX_DIV, 0x0201_E8B7, [vz.wrapping_add(pz2).wrapping_sub(min_z) as u32, cell_z, 0, 0]);
+
+    let gx1 = fx_to_grid_abs(c, gx1_fx, [0x0201_E8BF, 0x0201_E8C5, 0x0201_E8C9], [0x0201_E8D3, 0x0201_E8D9, 0x0201_E8DD], [0x0201_E8E9, 0x0201_E8EF, 0x0201_E8F3]);
+    let gz1 = fx_to_grid_abs(c, gz1_fx, [0x0201_E8FB, 0x0201_E901, 0x0201_E905], [0x0201_E90F, 0x0201_E915, 0x0201_E919], [0x0201_E923, 0x0201_E929, 0x0201_E92D]);
+
+    if gx1 >= nx || gz1 >= nz || gx1 < 0 || gz1 < 0 {
+        if out_hit != 0 {
+            mem_write32(c, out_hit, mem_read32(c, pos));
+            mem_write32(c, out_hit + 4, mem_read32(c, pos + 4));
+            mem_write32(c, out_hit + 8, mem_read32(c, pos + 8));
+        }
+        (*c).r[13] = sp0;
+        (*c).r[0] = 1;
+        ret(c, lr);
+        return;
+    }
+
+    mem_write32(c, sp, out_tri);
+    mem_write32(c, sp + 4, out_hit);
+    mem_write32(c, sp + 8, gx0 as u32);
+    mem_write32(c, sp + 12, gz0 as u32);
+    let mut res = call(c, DSL_SPH_CELL, 0x0201_E97D, [grid, pos, vel, radius]);
+
+    if res == 0 && (gx0 != gx1 || gz0 != gz1) {
+        mem_write32(c, sp, out_tri);
+        mem_write32(c, sp + 4, out_hit);
+        mem_write32(c, sp + 8, gx1 as u32);
+        mem_write32(c, sp + 12, gz1 as u32);
+        res = call(c, DSL_SPH_CELL, 0x0201_E9A7, [grid, pos, vel, radius]);
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = res;
+    ret(c, lr);
+}
+
 const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("checkmap", CHECK_MAP, check_map),
     ("spheres", SPHERES_HIT, spheres_hit_hook),
+    ("dsl_floor", DSL_FLOOR_Y, dsl_floor_y_hook),
+    ("dsl_ray_cell", DSL_RAY_CELL, dsl_ray_cell_hook),
+    ("dsl_ray", DSL_RAY_CAST, dsl_ray_cast_hook),
+    ("dsl_seg_tri", DSL_SEG_TRI, dsl_seg_tri_hook),
+    ("dsl_sph_seg", DSL_SPH_SEG, dsl_sphere_seg_hook),
+    ("dsl_sph_tri", DSL_SPH_TRI, dsl_sphere_tri_hook),
+    ("dsl_sph_cell", DSL_SPH_CELL, dsl_sphere_cell_hook),
+    ("dsl_sph", DSL_SPH_CAST, dsl_sphere_cast_hook),
     ("vec_dot", VEC3_DOT_SAFE, vec3_dot_safe_hook),
     ("vec_zero", VEC3_IS_ZERO, vec3_is_zero_hook),
     ("mat22", MAT22_MUL, mat22_mul_hook),
@@ -1015,5 +1753,34 @@ mod tests {
         assert!((atan2_to_u16(6434) as i32 - 0x4000).abs() <= 2);
         assert!((atan2_to_u16(12868) as i32 - 0x8000).abs() <= 4);
         assert!((atan2_to_u16(-6434) as i32 - 0xC000).abs() <= 2);
+    }
+
+    #[test]
+    fn dsl_seg_plane_reject_matches_arm_branches() {
+        // Approaching plane (num < 0, den <= num): accepted
+        assert!(!dsl_seg_plane_reject(-4096, -8192));
+        assert!(!dsl_seg_plane_reject(-4096, -4096));
+        // Short of plane (num < 0, den > num): rejected
+        assert!(dsl_seg_plane_reject(-4096, -2048));
+        // Moving away from plane (den > 0): rejected
+        assert!(dsl_seg_plane_reject(4096, 1));
+        assert!(dsl_seg_plane_reject(-4096, 1));
+        // Parallel off-plane vs coplanar
+        assert!(dsl_seg_plane_reject(1, 0));
+        assert!(!dsl_seg_plane_reject(0, 0));
+    }
+
+    #[test]
+    fn dsl_floor_mode_dist_covers_modes() {
+        assert_eq!(dsl_floor_mode_dist(0, 100, 150, 0), Some(50));
+        assert_eq!(dsl_floor_mode_dist(0, 200, 150, 0), Some(50));
+        // mode 1: strictly below py
+        assert_eq!(dsl_floor_mode_dist(1, 100, 150, 0), Some(50));
+        assert_eq!(dsl_floor_mode_dist(1, 150, 150, 0), None);
+        assert_eq!(dsl_floor_mode_dist(1, 200, 150, 0), None);
+        // mode 2: strictly above py
+        assert_eq!(dsl_floor_mode_dist(2, 200, 150, 0), Some(50));
+        assert_eq!(dsl_floor_mode_dist(2, 150, 150, 0), None);
+        assert_eq!(dsl_floor_mode_dist(2, 100, 150, 0), None);
     }
 }
