@@ -7,9 +7,17 @@ use crate::services::{mem_read16, mem_read32, mem_read8, mem_write32, mem_write8
 const MAP_ZONE_CUR: u32 = 0x0209_94AC + 0x1F; // i8 current map zone category
 const SINCOS_TABLE: u32 = 0x0205_B1B8; // FX_SinCosTable_ (i16 sin, i16 cos pairs)
 const PAD_STATE: u32 = 0x0206_B344; // +4: u16 held key mask
-const TOUCH_WALK: u32 = 0x0207_862C; // +0x6C mode, +0x70 dx, +0x74 dy
+const PAD_TRIG: u32 = 0x0206_CA72; // u16 newly pressed key mask
+const TOUCH_WALK: u32 = 0x0207_862C; // +0x5C touch ui, +0x64 tap, +0x6C mode, +0x70 dx, +0x74 dy
 const RUN_FLAGS: u32 = 0x0209_C9B4; // +0x68 bit 0x1000: fast run unlocked
 const WALK_LOCK: u32 = 0x0206_B478; // != 0 zeroes hero velocity
+const STORY_TRIG_TABLE: u32 = 0x0206_271C; // 4 x 16 bytes: (ev_id, ch, map_id, trig_id)
+const HINT_TRIG_TABLE: u32 = 0x0206_2994; // 31 x 0x28 bytes: trigger hint descriptors
+const FMT_STORY_DIR: u32 = 0x0206_3494;
+const FMT_DOOR_ALT: u32 = 0x0206_34A8;
+const ARG_DOOR_ALT: u32 = 0x0206_34C0;
+const FMT_DOOR_DEF: u32 = 0x0206_34CC;
+const ARG_DOOR_DEF: u32 = 0x0206_34E0;
 
 const CHECK_MAP: u32 = 0x0202_5D89;
 const SPHERES_HIT: u32 = 0x0201_DB89;
@@ -31,34 +39,50 @@ const SEG_INTERSECT: u32 = 0x0202_A0D5;
 const AABB_FROM_8: u32 = 0x0202_A149;
 const POINT_IN_AABB: u32 = 0x0202_A1AD;
 const FRUSTUM_HITS: u32 = 0x0202_A1E1;
+const MAP_COLLIDE_WRAP: u32 = 0x0202_A3E1;
 const MAP_DRAW: u32 = 0x0202_A3F9;
 const BUILD_BOXES: u32 = 0x0202_A565;
 const MAP_CULL: u32 = 0x0202_A649;
+const MAP_TRIGGER: u32 = 0x0202_A9D9;
 const MAP_STAGE_ANIM: u32 = 0x0202_AEDD;
+const MAP_COLLIDE: u32 = 0x0202_AFBD;
 
 // ARM / Thumb helpers kept on the ARM side (NitroSDK / G3D / water / soft-float)
 const FX_DIV: u32 = 0x0200_293C; // ARM FX_Div (updates HW divider registers)
 const VEC_DOT: u32 = 0x0200_2B7C; // ARM VEC_DotProduct (native under NATIVE_MATH)
 const VEC_MAG: u32 = 0x0200_2C3C; // ARM VEC_Mag (updates HW sqrt registers)
+const VEC_NORM: u32 = 0x0200_2C9C; // ARM VEC_Normalize (updates HW sqrt registers)
 const VEC_MULT_ADD: u32 = 0x0200_2EE0; // ARM VEC_MultAdd(scale, v1, v2, out)
 const FX_ATAN2: u32 = 0x0200_3014; // ARM FX_Atan2
 const MEM_COPY: u32 = 0x0200_9624; // ARM MI_CpuCopy8(src, dst, len)
+const SPRINTF: u32 = 0x0201_3EFC; // ARM sprintf
 const AEABI_FDIV: u32 = 0x0201_87FC; // ARM soft-float division
 const AEABI_F2IZ: u32 = 0x0201_8BB4; // ARM soft-float f32 -> i32
 const AEABI_I2F: u32 = 0x0201_8BE8; // ARM soft-float i32 -> f32
 const DSL_TRI_Y: u32 = 0x0201_DDD5; // Thumb triangle XZ containment + Y solve
 const VEC_SUB: u32 = 0x0201_FDC5; // Thumb VEC_Subtract wrapper
 const VEC_ADD: u32 = 0x0201_FDD9; // Thumb VEC_Add wrapper
+const VEC_SCALE: u32 = 0x0201_FE05; // Thumb VEC_Scale wrapper
 const VEC_CROSS: u32 = 0x0201_FE8D; // Thumb VEC_CrossProduct wrapper
 const ANIM_SET: u32 = 0x0201_EF65; // Thumb G3D clip set (native under NATIVE_CHARS)
 const ANIM_TICK: u32 = 0x0201_F1A1; // Thumb G3D clip tick (native under NATIVE_CHARS)
 const MODEL_DRAW: u32 = 0x0201_F229; // Thumb G3D model draw
 const G3D_BEGIN: u32 = 0x0201_F8ED; // Thumb G3D map pass begin
+const FILE_EXISTS: u32 = 0x0201_F93D; // Thumb ROM file existence check
+const GET_EVENT: u32 = 0x0202_49CD; // Thumb event record lookup by id
+const GET_CHAPTER: u32 = 0x0202_4A0D; // Thumb current chapter getter
+const BUILD_EV_PATH: u32 = 0x0202_5EB1; // Thumb build event script paths
 const SET_MOTION: u32 = 0x0202_8BC1; // Thumb char set motion (native under NATIVE_CHARS)
 const G3D_RESET1: u32 = 0x0203_5B84; // ARM G3D state reset 1
 const G3D_RESET2: u32 = 0x0203_8D94; // ARM G3D state reset 2
+const START_SCRIPT: u32 = 0x0203_F025; // Thumb script loader/starter
+const SCRIPT_ACTIVE: u32 = 0x0204_6915; // Thumb returns 0 when script is idle
 const WATER_PRE: u32 = 0x0205_3601; // Thumb water/env draw prep
 const HINT_DRAW: u32 = 0x0205_41D1; // Thumb trigger hint draw
+const HINT_HIDE: u32 = 0x0205_4349; // Thumb trigger hint hide/reset
+const HINT_SHOW: u32 = 0x0205_4359; // Thumb trigger hint show
+const HINT_VISIBLE: u32 = 0x0205_461D; // Thumb trigger hint visibility check
+const TOUCH_CLOSE: u32 = 0x020A_0789; // Thumb close touch overlay before door script
 
 const SLOT_STRIDE: u32 = 0x794;
 const CHAR_STRIDE: u32 = 0x1E80;
@@ -1615,6 +1639,421 @@ unsafe extern "C" fn dsl_sphere_cast_hook(c: *mut Cpu) {
     ret(c, lr);
 }
 
+#[inline]
+unsafe fn read_vec3(c: *mut Cpu, addr: u32) -> [i32; 3] {
+    [mem_read32(c, addr) as i32, mem_read32(c, addr + 4) as i32, mem_read32(c, addr + 8) as i32]
+}
+
+#[inline]
+unsafe fn write_vec3(c: *mut Cpu, addr: u32, v: [i32; 3]) {
+    mem_write32(c, addr, v[0] as u32);
+    mem_write32(c, addr + 4, v[1] as u32);
+    mem_write32(c, addr + 8, v[2] as u32);
+}
+
+/// Pure helper for `0x0202AFBC` (`L_0202B3D4`): clamps steep drop (`orig_y - out_y > half_h`) back to `orig_y + vel_y`.
+pub fn clamp_fall_y(orig_y: i32, out_y: i32, half_h: i32, vel_y: i32) -> i32 {
+    if orig_y > out_y && orig_y.wrapping_sub(half_h) > out_y {
+        orig_y.wrapping_add(vel_y)
+    } else {
+        out_y
+    }
+}
+
+/// Pure helper for `0x0202AFBC` (`L_0202B40A`): zeroes tiny vertical jitter (`1..=5` fx32) while touching a wall.
+pub fn damped_wall_vy(vy: i32, sph_hit: u32) -> i32 {
+    let abs_vy = if vy < 0 { 0i32.wrapping_sub(vy) } else { vy };
+    if sph_hit != 0 && abs_vy > 0 && abs_vy <= 5 {
+        0
+    } else {
+        vy
+    }
+}
+
+/// Pure helper for `0x0202A9D8` (`L_0202AA0E`): returns true when a story trigger event is already spent.
+pub fn story_trigger_blocked(ev_flags: u32, ev_done: u32) -> bool {
+    (ev_flags & 0x2801) != 0 && ev_done != 0
+}
+
+/// `0x0202A3E0(map, is_hero, pos, vel, rot, cap, wall_out)`: thin stack-forwarding wrapper around `0x0202AFBC`.
+unsafe extern "C" fn map_collide_wrap(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let sp0 = (*c).r[13];
+    let (a0, a1, a2, a3) = ((*c).r[0], (*c).r[1], (*c).r[2], (*c).r[3]);
+    let a4 = mem_read32(c, sp0);
+    let a5 = mem_read32(c, sp0 + 4);
+    let a6 = mem_read32(c, sp0 + 8);
+    let sp = sp0.wrapping_sub(12);
+    (*c).r[13] = sp;
+    mem_write32(c, sp, a4);
+    mem_write32(c, sp + 4, a5);
+    mem_write32(c, sp + 8, a6);
+    let r = call(c, MAP_COLLIDE, 0x0202_A3F5, [a0, a1, a2, a3]);
+    (*c).r[13] = sp0;
+    (*c).r[0] = r;
+    ret(c, lr);
+}
+
+/// `0x0202A9D8(map, trig_id)`: updates trigger hint UI and launches stairs story events or door scripts (`a%02d.txt`).
+unsafe extern "C" fn map_trigger(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let sp0 = (*c).r[13];
+    let map = (*c).r[0];
+    let trig_id = (*c).r[1];
+    let sp = sp0.wrapping_sub(0x1E0);
+    (*c).r[13] = sp;
+
+    // 1. Check 4 story triggers on stairs (`0x0206271C`, stride 16)
+    let mut matched_idx = -1i32;
+    let mut ev = 0u32;
+    for idx in 0..4u32 {
+        let ch = call(c, GET_CHAPTER, 0x0202_A9F1, [0, 0, 0, 0]);
+        let entry = STORY_TRIG_TABLE + idx * 16;
+        if mem_read32(c, entry + 4) == ch && mem_read32(c, map + 0xFE8) == mem_read32(c, entry + 8) && trig_id == mem_read32(c, entry + 0xC) {
+            ev = call(c, GET_EVENT, 0x0202_AA0D, [mem_read32(c, entry), 0, 0, 0]);
+            let flags = mem_read32(c, ev + 0x38);
+            let done = mem_read32(c, ev + 0x30);
+            if !story_trigger_blocked(flags, done) {
+                matched_idx = idx as i32;
+                break;
+            }
+            ev = 0;
+        }
+        if idx + 1 < 4 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+
+    // 2. Check 31 trigger hint entries (`0x02062994`, stride 0x28)
+    for i in 0..31u32 {
+        let entry = HINT_TRIG_TABLE + i * 0x28;
+        if mem_read32(c, map + 0xFE8) == mem_read32(c, entry) && trig_id == mem_read32(c, entry + 4) {
+            let ch = call(c, GET_CHAPTER, 0x0202_AA5D, [0, 0, 0, 0]) as i32;
+            let min_ch = mem_read32(c, entry + 0x24) as i32;
+            if min_ch <= ch {
+                if mem_read32(c, map + 0xFE4) != i {
+                    call(c, HINT_HIDE, 0x0202_AA75, [map + 0xF38, 0, 0, 0]);
+                }
+                mem_write32(c, map + 0xFE4, i);
+                mem_write32(c, sp, mem_read32(c, entry + 0x14));
+                mem_write32(c, sp + 4, mem_read32(c, entry + 0x18));
+                mem_write32(c, sp + 8, mem_read32(c, entry + 0x1C));
+                mem_write32(c, sp + 12, mem_read32(c, entry + 0x20));
+                let a1 = mem_read32(c, entry + 0x08);
+                let a2 = mem_read32(c, entry + 0x0C);
+                let a3 = mem_read32(c, entry + 0x10);
+                call(c, HINT_SHOW, 0x0202_AAA9, [map + 0xF38, a1, a2, a3]);
+                break;
+            }
+        }
+        if i + 1 < 31 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+
+    // 3. Fire story event or door script when idle and unlocked
+    if call(c, SCRIPT_ACTIVE, 0x0202_AABB, [0, 0, 0, 0]) == 0 && (trig_id as i32) < 10 && mem_read32(c, WALK_LOCK) == 0 {
+        let map_id = mem_read32(c, map + 0xFE8);
+        let stairs_blocked = mem_read32(c, map + 0xFE4) == 0xFFFF_FFFF && map_id == 0x1E;
+        let stairs_input_ok = map_id != 0x1E || (mem_read16(c, PAD_TRIG) & 1) != 0 || mem_read32(c, TOUCH_WALK + 0x64) != 0;
+        if !stairs_blocked && stairs_input_ok {
+            if ev != 0 {
+                let buf_dir = sp + 0x5C;
+                let buf_opt = sp + 0xDC;
+                let buf_scr = sp + 0x15C;
+                let ev_ch = mem_read32(c, STORY_TRIG_TABLE + 4 + (matched_idx as u32) * 16);
+                call(c, SPRINTF, 0x0202_AB0F, [buf_dir, FMT_STORY_DIR, ev_ch, 0]);
+                call(c, BUILD_EV_PATH, 0x0202_AB1B, [buf_scr, buf_opt, buf_dir, ev]);
+                let opt = if call(c, FILE_EXISTS, 0x0202_AB21, [buf_opt, 0, 0, 0]) != 0 { buf_opt } else { 0 };
+                call(c, START_SCRIPT, 0x0202_AB31, [buf_scr, 0, opt, 0]);
+                mem_write32(c, ev + 0x30, 1);
+                if mem_read32(c, map + 0xFE8) == 0x1E {
+                    call(c, HINT_HIDE, 0x0202_AB45, [map + 0xF38, 0, 0, 0]);
+                }
+            } else {
+                let buf_door = sp + 0x1C;
+                let use_alt = (map_id == 0x3E || map_id == 0x10) && trig_id == 0 && (call(c, GET_CHAPTER, 0x0202_AB59, [0, 0, 0, 0]) as i32) <= 0xC;
+                mem_write32(c, sp, trig_id);
+                let cur_map = mem_read32(c, map + 0xFE8);
+                if use_alt {
+                    call(c, SPRINTF, 0x0202_AB6D, [buf_door, FMT_DOOR_ALT, ARG_DOOR_ALT, cur_map]);
+                } else {
+                    call(c, SPRINTF, 0x0202_AB7F, [buf_door, FMT_DOOR_DEF, ARG_DOOR_DEF, cur_map]);
+                }
+                if call(c, FILE_EXISTS, 0x0202_AB85, [buf_door, 0, 0, 0]) != 0 {
+                    let ui = mem_read32(c, TOUCH_WALK + 0x5C);
+                    if ui != 0 {
+                        call(c, TOUCH_CLOSE, 0x0202_AB99, [ui, 2, 0, 0]);
+                    }
+                    call(c, START_SCRIPT, 0x0202_ABA3, [buf_door, 0, 0, 0]);
+                    mem_write32(c, map + 0xFEC, 1);
+                    mem_write32(c, map + 0xFF0, 1);
+                    call(c, HINT_HIDE, 0x0202_ABB5, [map + 0xF38, 0, 0, 0]);
+                }
+            }
+        }
+    }
+
+    (*c).r[13] = sp0;
+    ret(c, lr);
+}
+
+/// `0x0202AFBC(map, is_hero, pos, vel, rot, cap, wall_out)`: full map floor/wall/ceiling collision + trigger dispatch.
+unsafe extern "C" fn map_collide(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let sp0 = (*c).r[13];
+    let map = (*c).r[0];
+    let is_hero = (*c).r[1];
+    let pos_ptr = (*c).r[2];
+    let vel_ptr = (*c).r[3];
+    let rot_ptr = mem_read32(c, sp0);
+    let cap_ptr = mem_read32(c, sp0 + 4);
+    let wall_out = mem_read32(c, sp0 + 8);
+
+    let sp = sp0.wrapping_sub(0xD0);
+    (*c).r[13] = sp;
+
+    let tri_sph2_p = sp + 0x24;
+    let tri_ray_p = sp + 0x28;
+    let tri_sph_p = sp + 0x2C;
+    let floor_y_p = sp + 0x30;
+    let push_p = sp + 0x34;
+    let slide_p = sp + 0x40;
+    let vcopy_p = sp + 0x4C;
+    let to_hit_p = sp + 0x58;
+    let fwd_p = sp + 0x64;
+    let sph_hit_p = sp + 0x70;
+    let aux_p = sp + 0x7C;
+    let sph_p = sp + 0x88;
+    let out_p = sp + 0x94;
+    let cand_p = sp + 0xA0;
+    let vel_xz_p = sp + 0xAC;
+    let ray_end_p = sp + 0xB8;
+    let orig_p = sp + 0xC4;
+
+    mem_write32(c, tri_ray_p, 0);
+    mem_write32(c, tri_sph_p, 0);
+    let mut sph_hit = 0u32;
+
+    let cap_h = mem_read32(c, cap_ptr + 4) as i32;
+    let half_h = cap_h >> 1;
+    let orig = read_vec3(c, pos_ptr);
+    let vel = read_vec3(c, vel_ptr);
+    write_vec3(c, orig_p, orig);
+
+    let mut cand = [orig[0].wrapping_add(vel[0]), orig[1].wrapping_add(vel[1]), orig[2].wrapping_add(vel[2])];
+    write_vec3(c, cand_p, cand);
+
+    let yaw = mem_read32(c, rot_ptr + 4) as i32;
+    let idx = ((yaw >> 4) as u32).wrapping_shl(1);
+    let radius = mem_read32(c, cap_ptr + 8) as i32;
+    let sin_v = mem_read16(c, SINCOS_TABLE.wrapping_add(idx.wrapping_shl(1))) as i16 as i32;
+    let fwd_x = fx_mul(sin_v, radius);
+    crate::nativechar::spend(c, 1); // blx __aeabi_lmul
+    let cos_v = mem_read16(c, SINCOS_TABLE.wrapping_add(idx.wrapping_add(1).wrapping_shl(1))) as i16 as i32;
+    let fwd_z = fx_mul(cos_v, radius);
+    crate::nativechar::spend(c, 1); // blx __aeabi_lmul
+
+    let ray_end = [cand[0].wrapping_add(fwd_x), cand[1], cand[2].wrapping_add(fwd_z)];
+    write_vec3(c, ray_end_p, ray_end);
+    write_vec3(c, out_p, [0, 0, 0]);
+
+    let dsl = mem_read32(c, map + 4);
+    mem_write32(c, sp, out_p);
+    let ray_hit = call(c, DSL_RAY_CAST, 0x0202_B08F, [dsl, orig_p, ray_end_p, tri_ray_p]);
+
+    let mut do_free_floor = false;
+    if is_hero == 0 {
+        if ray_hit != 0 {
+            let out = read_vec3(c, out_p);
+            write_vec3(c, vel_ptr, [out[0].wrapping_sub(orig[0]), out[1].wrapping_sub(orig[1]), out[2].wrapping_sub(orig[2])]);
+            (*c).r[13] = sp0;
+            (*c).r[0] = 0xFFFF_FFFF;
+            ret(c, lr);
+            return;
+        }
+        do_free_floor = true;
+    } else {
+        if ray_hit != 0 {
+            let out_y = mem_read32(c, out_p + 4) as i32;
+            mem_write32(c, vel_ptr + 4, out_y.wrapping_sub(orig[1]) as u32);
+        }
+
+        // Sphere sweep against walls
+        let mid_y = orig[1].wrapping_add(half_h);
+        write_vec3(c, sph_p, [orig[0], mid_y, orig[2]]);
+        write_vec3(c, aux_p, [ray_end[0], mid_y, ray_end[2]]);
+        write_vec3(c, vel_xz_p, [mem_read32(c, vel_ptr) as i32, 0, mem_read32(c, vel_ptr + 8) as i32]);
+        mem_write32(c, sp, tri_sph_p);
+        mem_write32(c, sp + 4, sph_hit_p);
+        sph_hit = call(c, DSL_SPH_CAST, 0x0202_B105, [dsl, sph_p, vel_xz_p, radius as u32]);
+
+        // Discard sphere hit behind character's facing vector
+        write_vec3(c, fwd_p, [fwd_x, 0, fwd_z]);
+        let hit_p = read_vec3(c, sph_hit_p);
+        write_vec3(c, to_hit_p, [hit_p[0].wrapping_sub(orig[0]), 0, hit_p[2].wrapping_sub(orig[2])]);
+        let dot = call(c, VEC3_DOT_SAFE, 0x0202_B133, [fwd_p, to_hit_p, 0, 0]) as i32;
+        if dot < 0 {
+            sph_hit = 0;
+        }
+
+        if ray_hit != 0 && sph_hit == 0 {
+            // Forward ray hit (slope/step) without wall sphere hit
+            let out_y = mem_read32(c, out_p + 4) as i32;
+            mem_write32(c, floor_y_p, out_y as u32);
+            if call(c, DSL_FLOOR_Y, 0x0202_B155, [dsl, cand_p, floor_y_p, 1]) == 0 {
+                if call(c, DSL_FLOOR_Y, 0x0202_B165, [dsl, cand_p, floor_y_p, 2]) == 0 {
+                    cand[1] = out_y;
+                } else {
+                    let fy = mem_read32(c, floor_y_p) as i32;
+                    cand[1] = if out_y > fy { out_y } else { fy };
+                }
+            } else {
+                mem_write32(c, cand_p + 4, orig[1] as u32);
+                if call(c, DSL_FLOOR_Y, 0x0202_B18B, [dsl, cand_p, floor_y_p, 0]) == 0 {
+                    cand[1] = out_y;
+                } else {
+                    cand[1] = mem_read32(c, floor_y_p) as i32;
+                }
+            }
+            mem_write32(c, cand_p + 4, cand[1] as u32);
+            let nx = orig[0].wrapping_add(mem_read32(c, vel_ptr) as i32);
+            let nz = orig[2].wrapping_add(mem_read32(c, vel_ptr + 8) as i32);
+            let ny = cand[1];
+            write_vec3(c, out_p, [nx, ny, nz]);
+            write_vec3(c, sph_p, [nx, ny.wrapping_add(half_h), nz]);
+            write_vec3(c, aux_p, [nx, ny.wrapping_add(cap_h), nz]);
+            mem_write32(c, sp, 0);
+            if call(c, DSL_RAY_CAST, 0x0202_B1D1, [dsl, sph_p, aux_p, 0]) != 0 {
+                write_vec3(c, out_p, orig);
+            }
+        } else if sph_hit == 1 {
+            // Wall hit: slide along wall normal
+            let tri_sph = mem_read32(c, tri_sph_p);
+            if tri_sph != 0 {
+                mem_write32(c, tri_sph2_p, 0);
+                write_vec3(c, vcopy_p, read_vec3(c, vel_ptr));
+                let normal_p = tri_sph.wrapping_add(0x28);
+                let d = call(c, VEC_DOT, 0x0202_B21D, [vcopy_p, normal_p, 0, 0]) as i32;
+                call(c, VEC_MULT_ADD, 0x0202_B22B, [0i32.wrapping_sub(d) as u32, normal_p, vcopy_p, slide_p]);
+                let sv = read_vec3(c, slide_p);
+                cand = [orig[0].wrapping_add(sv[0]), orig[1].wrapping_add(sv[1]), orig[2].wrapping_add(sv[2])];
+                write_vec3(c, cand_p, cand);
+                if call(c, DSL_FLOOR_Y, 0x0202_B24F, [dsl, cand_p, floor_y_p, 0]) == 0 {
+                    write_vec3(c, out_p, orig);
+                } else {
+                    mem_write32(c, slide_p + 4, 0);
+                    call(c, VEC_SUB, 0x0202_B26F, [sph_hit_p, aux_p, push_p, 0]);
+                    mem_write32(c, push_p + 4, 0);
+                    call(c, VEC_NORM, 0x0202_B27B, [push_p, push_p, 0, 0]);
+                    let dot2 = call(c, VEC_DOT, 0x0202_B283, [push_p, vcopy_p, 0, 0]) as i32;
+                    let scale: i32 = if dot2 > 0 { 0x14 } else { -0x14 };
+                    call(c, VEC_SCALE, if dot2 > 0 { 0x0202_B2A7 } else { 0x0202_B293 }, [scale as u32, push_p, push_p, 0]);
+                    call(c, VEC_ADD, if dot2 > 0 { 0x0202_B2B1 } else { 0x0202_B29D }, [push_p, slide_p, slide_p, 0]);
+                    let fy = mem_read32(c, floor_y_p) as i32;
+                    cand = [orig[0], fy, orig[2]];
+                    write_vec3(c, cand_p, cand);
+                    write_vec3(c, aux_p, [orig[0], fy.wrapping_add(half_h), orig[2]]);
+                    mem_write32(c, sp, tri_sph2_p);
+                    mem_write32(c, sp + 4, sph_hit_p);
+                    if call(c, DSL_SPH_CAST, 0x0202_B2DD, [dsl, aux_p, slide_p, radius as u32]) != 0 {
+                        write_vec3(c, out_p, orig);
+                    } else {
+                        let sv2 = read_vec3(c, slide_p);
+                        mem_write32(c, out_p, cand[0].wrapping_add(sv2[0]) as u32);
+                        mem_write32(c, out_p + 8, cand[2].wrapping_add(sv2[2]) as u32);
+                    }
+                    mem_write32(c, out_p + 4, cand[1] as u32);
+                }
+            } else {
+                write_vec3(c, out_p, orig);
+            }
+            mem_write32(c, sp, sph_hit_p);
+            if call(c, DSL_RAY_CAST, 0x0202_B321, [dsl, pos_ptr, out_p, tri_sph_p]) != 0 {
+                let hit_y = mem_read32(c, sph_hit_p + 4) as i32;
+                let out_y = mem_read32(c, out_p + 4) as i32;
+                if out_y < hit_y {
+                    mem_write32(c, out_p + 4, hit_y.wrapping_add(4) as u32);
+                }
+            }
+        } else if ray_hit == 0 && sph_hit == 0 {
+            do_free_floor = true;
+        }
+    }
+
+    if do_free_floor {
+        let mut found_clamp = false;
+        if call(c, DSL_FLOOR_Y, 0x0202_B34D, [dsl, cand_p, floor_y_p, 2]) != 0 {
+            found_clamp = true;
+        } else if call(c, DSL_FLOOR_Y, 0x0202_B35D, [dsl, cand_p, floor_y_p, 1]) != 0 {
+            cand[1] = mem_read32(c, floor_y_p) as i32;
+        } else if call(c, DSL_FLOOR_Y, 0x0202_B36D, [dsl, cand_p, floor_y_p, 0]) != 0 {
+            found_clamp = true;
+        } else {
+            cand[1] = ray_end[1];
+        }
+        if found_clamp {
+            let fy = mem_read32(c, floor_y_p) as i32;
+            cand[1] = if orig[1].wrapping_add(half_h) < fy { orig[1] } else { fy };
+        }
+        mem_write32(c, cand_p + 4, cand[1] as u32);
+        let nx = orig[0].wrapping_add(mem_read32(c, vel_ptr) as i32);
+        let nz = orig[2].wrapping_add(mem_read32(c, vel_ptr + 8) as i32);
+        let ny = cand[1];
+        write_vec3(c, out_p, [nx, ny, nz]);
+        write_vec3(c, sph_p, [nx, ny.wrapping_add(half_h), nz]);
+        write_vec3(c, aux_p, [nx, ny.wrapping_add(cap_h), nz]);
+        mem_write32(c, sp, 0);
+        if call(c, DSL_RAY_CAST, 0x0202_B3C5, [dsl, sph_p, aux_p, 0]) != 0 {
+            write_vec3(c, out_p, orig);
+        }
+    }
+
+    // Clamp steep drops and write back adjusted velocity
+    let mut out = read_vec3(c, out_p);
+    out[1] = clamp_fall_y(orig[1], out[1], half_h, mem_read32(c, vel_ptr + 4) as i32);
+    let vx = out[0].wrapping_sub(orig[0]);
+    let vy = damped_wall_vy(out[1].wrapping_sub(orig[1]), sph_hit);
+    let vz = out[2].wrapping_sub(orig[2]);
+    write_vec3(c, vel_ptr, [vx, vy, vz]);
+
+    // Trigger dispatch & hint visibility
+    let mut ret_val = 0xFFFF_FFFF_u32;
+    let tri_ray = mem_read32(c, tri_ray_p);
+    if tri_ray != 0 && is_hero != 0 {
+        let obj_idx = mem_read32(c, tri_ray);
+        if obj_idx != 0xFFFF_FFFF {
+            let objs = mem_read32(c, dsl + 0x54);
+            let attr_ptr = mem_read32(c, objs.wrapping_add(obj_idx.wrapping_mul(0x48)).wrapping_add(0x44));
+            if attr_ptr != 0 {
+                ret_val = mem_read32(c, attr_ptr);
+                call(c, MAP_TRIGGER, 0x0202_B44D, [map, ret_val, 0, 0]);
+            } else {
+                mem_write32(c, map + 0xFEC, 0);
+                call(c, HINT_HIDE, 0x0202_B45D, [map + 0xF38, 0, 0, 0]);
+                mem_write32(c, map + 0xFE4, ret_val);
+            }
+        } else if mem_read32(c, map + 0xFF0) == 0 && call(c, SCRIPT_ACTIVE, 0x0202_B473, [0, 0, 0, 0]) == 0 {
+            mem_write32(c, map + 0xFEC, 0);
+            if call(c, HINT_VISIBLE, 0x0202_B485, [map + 0xF38, 0, 0, 0]) != 0 {
+                call(c, HINT_HIDE, 0x0202_B491, [map + 0xF38, 0, 0, 0]);
+                mem_write32(c, map + 0xFE4, ret_val);
+            }
+        } else {
+            call(c, HINT_HIDE, 0x0202_B4A1, [map + 0xF38, 0, 0, 0]);
+            mem_write32(c, map + 0xFE4, 0xFFFF_FFFF);
+        }
+    }
+
+    if wall_out != 0 {
+        mem_write32(c, wall_out, u32::from(sph_hit == 1));
+    }
+
+    (*c).r[13] = sp0;
+    (*c).r[0] = ret_val;
+    ret(c, lr);
+}
+
 const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("checkmap", CHECK_MAP, check_map),
     ("spheres", SPHERES_HIT, spheres_hit_hook),
@@ -1636,10 +2075,13 @@ const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("aabb", AABB_FROM_8, aabb_from_8_hook),
     ("in_aabb", POINT_IN_AABB, point_in_aabb_hook),
     ("frustum", FRUSTUM_HITS, frustum_hits_box),
+    ("map_coll_w", MAP_COLLIDE_WRAP, map_collide_wrap),
     ("boxes", BUILD_BOXES, build_slot_boxes),
     ("cull", MAP_CULL, map_cull),
     ("mapdraw", MAP_DRAW, map_draw),
+    ("map_trig", MAP_TRIGGER, map_trigger),
     ("stageanim", MAP_STAGE_ANIM, map_stage_anim),
+    ("map_coll", MAP_COLLIDE, map_collide),
 ];
 
 /// Whether `SUNPETAL_NATIVE_WORLD` (or the `SUNPETAL_NATIVE` umbrella) requests any world/map hooks.
@@ -1782,5 +2224,34 @@ mod tests {
         assert_eq!(dsl_floor_mode_dist(2, 200, 150, 0), Some(50));
         assert_eq!(dsl_floor_mode_dist(2, 150, 150, 0), None);
         assert_eq!(dsl_floor_mode_dist(2, 100, 150, 0), None);
+    }
+
+    #[test]
+    fn clamp_fall_y_limits_steep_drop_only() {
+        // drop > half_h -> clamped to orig_y + vel_y
+        assert_eq!(clamp_fall_y(1000, 200, 500, -100), 900);
+        // drop == half_h -> not strictly greater, kept as-is
+        assert_eq!(clamp_fall_y(1000, 500, 500, -100), 500);
+        // moving up -> kept as-is
+        assert_eq!(clamp_fall_y(1000, 1200, 500, -100), 1200);
+    }
+
+    #[test]
+    fn damped_wall_vy_zeroes_small_wall_jitter() {
+        assert_eq!(damped_wall_vy(0, 1), 0);
+        assert_eq!(damped_wall_vy(5, 1), 0);
+        assert_eq!(damped_wall_vy(-5, 1), 0);
+        assert_eq!(damped_wall_vy(6, 1), 6);
+        assert_eq!(damped_wall_vy(-6, 1), -6);
+        assert_eq!(damped_wall_vy(3, 0), 3);
+    }
+
+    #[test]
+    fn story_trigger_blocked_checks_flag_mask_and_done() {
+        assert!(!story_trigger_blocked(0, 1));
+        assert!(!story_trigger_blocked(0x2801, 0));
+        assert!(story_trigger_blocked(0x0001, 1));
+        assert!(story_trigger_blocked(0x0800, 1));
+        assert!(story_trigger_blocked(0x2000, 1));
     }
 }
