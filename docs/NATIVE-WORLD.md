@@ -117,3 +117,18 @@
 - Живая ходьба со стенами, углами, полом и лестницей на `C02_01`, `C08_02` и `C03_01` (map 30) (`artifacts/e65/`): PNG-кадры и JSON состояния `SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1` **байт-в-байт равны ARM**.
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).
+
+## Э6.6 Нативный загрузчик карт и таблица `data/ult/ds_maps.tsv` (2026-12-07)
+
+Таблица всех 92 карт DS и 9 вариантов по главам выгружена из RODATA ARM9 (`0x02062E6C`, `0x0206275C`) в `data/ult/ds_maps.tsv` (колонки: `map_id`, `n_md`, `n_ca`, `init_anim_id`, `init_anim_mode`, `zone`, `variants`). В `crates/sunpetal-runtime/src/nativeworld.rs` (2772 строки, итого 32 перехвата; новые ключи: `map_unload`, `map_load`, `map_files`, `map_build`, `map_water`) добавлены 5 функций загрузчика:
+- `0x0202A354` (`map_unload`): освобождение `.dsl`, выгрузка G3D-моделей/анимаций всех слотов и сброс эффекта воды.
+- `0x0202A6C0` (`map_load`): выгрузка старой карты, загрузка новой, запуск начальной анимации (с учётом вариантов по главам из `ds_maps.tsv` и спец-кадров 120/30 для карт 78/79 в главах ≥9), инициализация эффекта воды (`0x02062880`) и скрытие подсказки триггера.
+- `0x0202A8A0` (`map_files`): формирование путей `.dsl.Z`, `.nsbmd.Z` и `.nsbca` по `data/ult/ds_maps.tsv` и передача в `0x0202ABFC`.
+- `0x0202ABFC` (`map_build`): загрузка моделей и `.dsl`, пересчёт боксов (`0x0202A564`) и построение триггер-мешей `map+0xFFC..` (шаг `0x53C`, лимит 61 треугольник, центр AABB через `aabb_mid`).
+- `0x0202B4D4` (`map_water`): пост-инициализация эффекта воды по таблице `0x020627C8`.
+
+**КТ (авто, 2026-12-07):**
+- Юнит-тесты `nativeworld::tests`: 13/13 (`ds_maps_tsv_has_all_92_maps_and_matches_map_zone`, `aabb_mid_truncates_toward_zero_like_arm` + 11 из Э6.2–Э6.5).
+- Проверка загрузки 5 карт (`C02_01` map 46, `C08_02` map 19, `C13_01` map 28, вода `C03_01` map 42, вариант главы `C09_01` map 78, `artifacts/e66/`): PNG и JSON состояния `SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1` **байт-в-байт равны ARM**.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_WORLD=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).

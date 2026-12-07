@@ -2,7 +2,8 @@
 //! `docs/NATIVE-WORLD.md`). Behind `SUNPETAL_NATIVE_WORLD=1` (also included under the `SUNPETAL_NATIVE=1`
 //! umbrella; a comma-separated key list selects a subset for bisection).
 use crate::abi::Cpu;
-use crate::services::{mem_read16, mem_read32, mem_read8, mem_write32, mem_write8};
+use crate::services::{mem_read16, mem_read32, mem_read8, mem_write16, mem_write32, mem_write8};
+use std::sync::OnceLock;
 
 const MAP_ZONE_CUR: u32 = 0x0209_94AC + 0x1F; // i8 current map zone category
 const SINCOS_TABLE: u32 = 0x0205_B1B8; // FX_SinCosTable_ (i16 sin, i16 cos pairs)
@@ -18,6 +19,17 @@ const FMT_DOOR_ALT: u32 = 0x0206_34A8;
 const ARG_DOOR_ALT: u32 = 0x0206_34C0;
 const FMT_DOOR_DEF: u32 = 0x0206_34CC;
 const ARG_DOOR_DEF: u32 = 0x0206_34E0;
+const FMT_MAP_PREFIX: u32 = 0x0206_342C; // "%s/A%02d/a%02d"
+const ARG_MAP_DIR: u32 = 0x0206_343C; // "Model/Area"
+const FMT_MAP_DSL_DEF: u32 = 0x0206_3448; // "%s.dsl.Z"
+const FMT_MAP_DSL_VAR: u32 = 0x0206_3454; // "%s_%02d.dsl.Z"
+const FMT_MAP_DSL_VAR0: u32 = 0x0206_3464; // "%s.dsl.Z"
+const FMT_MAP_NSBMD: u32 = 0x0206_3470; // "%s_%02d.nsbmd.Z"
+const FMT_MAP_NSBCA: u32 = 0x0206_3480; // "%s_00_%02d.nsbca"
+const BUF_MD_PATHS: u32 = 0x0206_C484; // 0x80 bytes (2 x 0x40)
+const BUF_CA_PATHS: u32 = 0x0206_C504; // 0x280 bytes (10 x 0x40)
+const WATER_TABLE: u32 = 0x0206_2880; // 3 x 0x5C bytes
+const WATER_POST_TABLE: u32 = 0x0206_27C8; // 2 x 0x5C bytes
 
 const CHECK_MAP: u32 = 0x0202_5D89;
 const SPHERES_HIT: u32 = 0x0201_DB89;
@@ -39,13 +51,18 @@ const SEG_INTERSECT: u32 = 0x0202_A0D5;
 const AABB_FROM_8: u32 = 0x0202_A149;
 const POINT_IN_AABB: u32 = 0x0202_A1AD;
 const FRUSTUM_HITS: u32 = 0x0202_A1E1;
+const MAP_UNLOAD: u32 = 0x0202_A355;
 const MAP_COLLIDE_WRAP: u32 = 0x0202_A3E1;
 const MAP_DRAW: u32 = 0x0202_A3F9;
 const BUILD_BOXES: u32 = 0x0202_A565;
 const MAP_CULL: u32 = 0x0202_A649;
+const MAP_LOAD: u32 = 0x0202_A6C1;
+const MAP_LOAD_FILES: u32 = 0x0202_A8A1;
 const MAP_TRIGGER: u32 = 0x0202_A9D9;
+const MAP_BUILD: u32 = 0x0202_ABFD;
 const MAP_STAGE_ANIM: u32 = 0x0202_AEDD;
 const MAP_COLLIDE: u32 = 0x0202_AFBD;
+const MAP_WATER_POST: u32 = 0x0202_B4D5;
 
 // ARM / Thumb helpers kept on the ARM side (NitroSDK / G3D / water / soft-float)
 const FX_DIV: u32 = 0x0200_293C; // ARM FX_Div (updates HW divider registers)
@@ -54,12 +71,17 @@ const VEC_MAG: u32 = 0x0200_2C3C; // ARM VEC_Mag (updates HW sqrt registers)
 const VEC_NORM: u32 = 0x0200_2C9C; // ARM VEC_Normalize (updates HW sqrt registers)
 const VEC_MULT_ADD: u32 = 0x0200_2EE0; // ARM VEC_MultAdd(scale, v1, v2, out)
 const FX_ATAN2: u32 = 0x0200_3014; // ARM FX_Atan2
+const MEM_FILL8: u32 = 0x0200_9568; // ARM MI_CpuFill8(dst, val, len)
 const MEM_COPY: u32 = 0x0200_9624; // ARM MI_CpuCopy8(src, dst, len)
 const SPRINTF: u32 = 0x0201_3EFC; // ARM sprintf
 const AEABI_FDIV: u32 = 0x0201_87FC; // ARM soft-float division
 const AEABI_F2IZ: u32 = 0x0201_8BB4; // ARM soft-float f32 -> i32
 const AEABI_I2F: u32 = 0x0201_8BE8; // ARM soft-float i32 -> f32
+const DSL_LOAD: u32 = 0x0201_DDBD; // Thumb .dsl.Z loader
 const DSL_TRI_Y: u32 = 0x0201_DDD5; // Thumb triangle XZ containment + Y solve
+const MODEL_FREE: u32 = 0x0201_E9B1; // Thumb G3D model slot unload
+const MODEL_INIT: u32 = 0x0201_EA69; // Thumb G3D model + anims slot init
+const MODEL_ANIM_FREE: u32 = 0x0201_EDA5; // Thumb G3D anims slot unload
 const VEC_SUB: u32 = 0x0201_FDC5; // Thumb VEC_Subtract wrapper
 const VEC_ADD: u32 = 0x0201_FDD9; // Thumb VEC_Add wrapper
 const VEC_SCALE: u32 = 0x0201_FE05; // Thumb VEC_Scale wrapper
@@ -67,6 +89,8 @@ const VEC_CROSS: u32 = 0x0201_FE8D; // Thumb VEC_CrossProduct wrapper
 const ANIM_SET: u32 = 0x0201_EF65; // Thumb G3D clip set (native under NATIVE_CHARS)
 const ANIM_TICK: u32 = 0x0201_F1A1; // Thumb G3D clip tick (native under NATIVE_CHARS)
 const MODEL_DRAW: u32 = 0x0201_F229; // Thumb G3D model draw
+const MODEL_FILE_LOAD: u32 = 0x0201_F445; // Thumb .nsbmd.Z loader
+const DSL_FREE: u32 = 0x0201_F8A1; // Thumb .dsl buffer free
 const G3D_BEGIN: u32 = 0x0201_F8ED; // Thumb G3D map pass begin
 const FILE_EXISTS: u32 = 0x0201_F93D; // Thumb ROM file existence check
 const GET_EVENT: u32 = 0x0202_49CD; // Thumb event record lookup by id
@@ -77,6 +101,11 @@ const G3D_RESET1: u32 = 0x0203_5B84; // ARM G3D state reset 1
 const G3D_RESET2: u32 = 0x0203_8D94; // ARM G3D state reset 2
 const START_SCRIPT: u32 = 0x0203_F025; // Thumb script loader/starter
 const SCRIPT_ACTIVE: u32 = 0x0204_6915; // Thumb returns 0 when script is idle
+const WATER_INIT: u32 = 0x0205_3521; // Thumb water/env init
+const WATER_RESET: u32 = 0x0205_3541; // Thumb water/env reset
+const WATER_BIND: u32 = 0x0205_355D; // Thumb water/env bind to MDL0
+const WATER_FLAG2: u32 = 0x0205_35C9; // Thumb water/env flag 2
+const WATER_FLAG1: u32 = 0x0205_35ED; // Thumb water/env flag 1
 const WATER_PRE: u32 = 0x0205_3601; // Thumb water/env draw prep
 const HINT_DRAW: u32 = 0x0205_41D1; // Thumb trigger hint draw
 const HINT_HIDE: u32 = 0x0205_4349; // Thumb trigger hint hide/reset
@@ -2054,6 +2083,459 @@ unsafe extern "C" fn map_collide(c: *mut Cpu) {
     ret(c, lr);
 }
 
+/// One row of `data/ult/ds_maps.tsv` (92 DS maps, extracted from ARM9 RODATA `0x02062E6C` + `0x0206275C`).
+#[derive(Debug, Clone)]
+pub struct DsMapRow {
+    pub map_id: u32,
+    pub n_md: u32,
+    pub n_ca: u32,
+    pub init_anim_id: i32,
+    pub init_anim_mode: i32,
+    pub zone: i32,
+    pub variants: Vec<DsMapVariant>,
+}
+
+/// Chapter-specific `.dsl.Z` / initial animation override for a DS map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DsMapVariant {
+    pub chapter: u8,
+    pub dsl_var: u8,
+    pub anim_act: u8,
+    pub anim_mode: i32,
+    pub anim_id: i32,
+}
+
+const DS_MAPS_TSV: &str = include_str!("../../../data/ult/ds_maps.tsv");
+// Exact ARM9 lookup order of the 9 chapter-variant entries at `0x0206275C` (for exact ARM_POLL parity).
+const VARIANT_ARM_ORDER: [(u32, u8); 9] = [(8, 8), (78, 8), (78, 9), (78, 10), (78, 0), (62, 13), (62, 18), (62, 17), (9, 18)];
+
+/// Parses `data/ult/ds_maps.tsv` into a 92-entry table indexed by `map_id`.
+pub fn ds_maps() -> &'static [DsMapRow] {
+    static TABLE: OnceLock<Vec<DsMapRow>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut out = Vec::with_capacity(92);
+        for line in DS_MAPS_TSV.lines().skip(1) {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            let mut variants = Vec::new();
+            if cols[6] != "-" {
+                for item in cols[6].split(';') {
+                    let p: Vec<&str> = item.split(':').collect();
+                    variants.push(DsMapVariant {
+                        chapter: p[0].parse().unwrap(),
+                        dsl_var: p[1].parse().unwrap(),
+                        anim_act: p[2].parse().unwrap(),
+                        anim_mode: p[3].parse().unwrap(),
+                        anim_id: p[4].parse().unwrap(),
+                    });
+                }
+            }
+            out.push(DsMapRow {
+                map_id: cols[0].parse().unwrap(),
+                n_md: cols[1].parse().unwrap(),
+                n_ca: cols[2].parse().unwrap(),
+                init_anim_id: cols[3].parse().unwrap(),
+                init_anim_mode: cols[4].parse().unwrap(),
+                zone: cols[5].parse().unwrap(),
+                variants,
+            });
+        }
+        out
+    })
+}
+
+/// Finds a chapter variant for `(map_id, chapter)` and returns `(variant, arm_loop_polls)`.
+pub fn find_map_variant(map_id: u32, chapter: u8) -> (Option<DsMapVariant>, u32) {
+    let mut polls = 0u32;
+    for (i, &(m, ch)) in VARIANT_ARM_ORDER.iter().enumerate() {
+        if m == map_id && ch == chapter {
+            let v = ds_maps().get(map_id as usize).and_then(|r| r.variants.iter().find(|v| v.chapter == chapter).copied());
+            return (v, polls);
+        }
+        if i + 1 < VARIANT_ARM_ORDER.len() {
+            polls += 1;
+        }
+    }
+    (None, polls)
+}
+
+#[inline]
+fn arm_asr(v: i32, shift: u32) -> i32 {
+    if shift >= 32 {
+        v >> 31
+    } else {
+        v >> shift
+    }
+}
+
+/// Pure helper for `0x0202ABFC` (`L_0202AE32`): signed midpoint `min + (max - min) / 2` (truncating toward zero).
+pub fn aabb_mid(min: i32, max: i32) -> i32 {
+    let d = max.wrapping_sub(min);
+    let bias = ((d as u32) >> 31) as i32;
+    min.wrapping_add(d.wrapping_add(bias) >> 1)
+}
+
+/// `0x0202A354(map)`: unloads current map `.dsl`, G3D model/animation slots, and water/env effect.
+unsafe extern "C" fn map_unload(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let map = (*c).r[0];
+
+    let dsl = mem_read32(c, map + 4);
+    if dsl != 0 {
+        call(c, DSL_FREE, 0x0202_A363, [dsl, 0, 0, 0]);
+        mem_write32(c, map + 4, 0);
+    }
+
+    let slot_count = mem_read32(c, map) as i32;
+    if slot_count > 0 {
+        let mut i = 0i32;
+        while i < mem_read32(c, map) as i32 {
+            let slot = map.wrapping_add((i as u32).wrapping_mul(SLOT_STRIDE));
+            let ctrl = slot.wrapping_add(0x84);
+            call(c, MODEL_ANIM_FREE, 0x0202_A37F, [ctrl, 0, 0, 0]);
+            call(c, MODEL_FREE, 0x0202_A385, [ctrl, 0, 0, 0]);
+            mem_write8(c, slot + 0x790, 0);
+            mem_write32(c, slot + 0x794, 0);
+            mem_write32(c, slot + 0x798, 0);
+            i += 1;
+            if i < mem_read32(c, map) as i32 {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+
+    for i in 0..3u32 {
+        let map_id = mem_read32(c, map + 0xFE8);
+        if map_id == mem_read32(c, WATER_TABLE + i * 0x5C + 0x50) {
+            call(c, WATER_RESET, 0x0202_A3B7, [0, 0, 0, 0]);
+        }
+        if i + 1 < 3 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+
+    if mem_read32(c, map + 0x4454) != 0 {
+        call(c, WATER_RESET, 0x0202_A3CB, [0, 0, 0, 0]);
+    }
+
+    ret(c, lr);
+}
+
+/// `0x0202A6C0(map, map_id)`: unloads old map, loads new map files, starts initial stage animations and water effect.
+unsafe extern "C" fn map_load(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let sp0 = (*c).r[13];
+    let map = (*c).r[0];
+    let map_id = (*c).r[1];
+
+    if map_id >= 0x5C {
+        mem_write32(c, map + 0xFEC, 0);
+        mem_write32(c, map + 0xFF0, 0);
+        ret(c, lr);
+        return;
+    }
+
+    let sp = sp0.wrapping_sub(8);
+    (*c).r[13] = sp;
+
+    call(c, MAP_UNLOAD, 0x0202_A6DB, [map, 0, 0, 0]);
+    let prev = mem_read32(c, map + 0xFE8);
+    mem_write32(c, map + 0xFF4, prev);
+    mem_write32(c, map + 0xFE8, map_id);
+    mem_write32(c, map + 0x4454, 0);
+
+    call(c, MAP_LOAD_FILES, 0x0202_A6F5, [map, map_id, 0, 0]);
+
+    let ch = mem_read8(c, map + 0xF34) as u8;
+    let (var_opt, polls) = find_map_variant(map_id, ch);
+    crate::nativechar::spend(c, polls);
+
+    let row = &ds_maps()[map_id as usize];
+    if let Some(v) = var_opt {
+        if v.anim_id != -1 {
+            mem_write32(c, sp, v.anim_id as u32);
+            call(c, MAP_STAGE_ANIM, 0x0202_A7B3, [map, v.anim_act as u32, v.anim_mode as u32, 0]);
+            if (map_id == 0x4E || map_id == 0x4F) && ch >= 9 {
+                if map_id == 0x4E {
+                    mem_write32(c, sp, row.init_anim_id as u32);
+                    call(c, MAP_STAGE_ANIM, 0x0202_A7DB, [map, 2, 3, 0x78]);
+                }
+                if map_id == 0x4F {
+                    mem_write32(c, sp, row.init_anim_id as u32);
+                    call(c, MAP_STAGE_ANIM, 0x0202_A7F3, [map, 2, 3, 0x1E]);
+                }
+            }
+        }
+    } else if row.init_anim_id != -1 {
+        mem_write32(c, sp, row.init_anim_id as u32);
+        if row.init_anim_mode == 0 {
+            call(c, MAP_STAGE_ANIM, 0x0202_A749, [map, 1, 0, 0]);
+        } else {
+            call(c, MAP_STAGE_ANIM, 0x0202_A757, [map, 1, 2, 0]);
+        }
+        if (map_id == 0x4E || map_id == 0x4F) && ch >= 9 {
+            if map_id == 0x4E {
+                mem_write32(c, sp, row.init_anim_id as u32);
+                call(c, MAP_STAGE_ANIM, 0x0202_A77B, [map, 2, 3, 0x78]);
+            }
+            if map_id == 0x4F {
+                mem_write32(c, sp, row.init_anim_id as u32);
+                call(c, MAP_STAGE_ANIM, 0x0202_A78F, [map, 2, 3, 0x1E]);
+            }
+        }
+    }
+
+    for i in 0..3u32 {
+        let rec = WATER_TABLE + i * 0x5C;
+        if map_id == mem_read32(c, rec + 0x50) {
+            call(c, WATER_INIT, 0x0202_A80D, [rec + 0x10, 0, 0, 0]);
+            let mdl = mem_read32(c, map + 0x124);
+            call(c, WATER_BIND, 0x0202_A819, [mdl, rec, 0, 0]);
+            if (mem_read32(c, rec + 0x58) & 1) != 0 {
+                call(c, WATER_FLAG1, 0x0202_A827, [0, 0, 0, 0]);
+            }
+            if mem_read32(c, rec + 0x54) == 1 {
+                call(c, WATER_FLAG2, 0x0202_A833, [0, 0, 0, 0]);
+            }
+            call(c, WATER_PRE, 0x0202_A839, [0, 0, 0, 0]);
+            mem_write32(c, map + 0x4454, 1);
+            break;
+        }
+        if i + 1 < 3 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+
+    if call(c, HINT_VISIBLE, 0x0202_A851, [map + 0xF38, 0, 0, 0]) != 0 {
+        call(c, HINT_HIDE, 0x0202_A85D, [map + 0xF38, 0, 0, 0]);
+    }
+    mem_write32(c, map + 0xFF0, 0);
+
+    (*c).r[13] = sp0;
+    ret(c, lr);
+}
+
+/// `0x0202A8A0(map, map_id)`: builds ROM paths for `.dsl.Z`, `.nsbmd.Z`, `.nsbca` from `data/ult/ds_maps.tsv` and calls `0x0202ABFC`.
+unsafe extern "C" fn map_load_files(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let sp0 = (*c).r[13];
+    let map = (*c).r[0];
+    let map_id = (*c).r[1];
+    let sp = sp0.wrapping_sub(0x90);
+    (*c).r[13] = sp;
+
+    let buf_prefix = sp + 0x0C;
+    let buf_dsl = sp + 0x4C;
+    call(c, MEM_FILL8, 0x0202_A8B7, [buf_dsl, 0, 0x40, 0]);
+    call(c, MEM_FILL8, 0x0202_A8C1, [buf_prefix, 0, 0x40, 0]);
+    call(c, MEM_FILL8, 0x0202_A8CB, [BUF_MD_PATHS, 0, 0x80, 0]);
+    call(c, MEM_FILL8, 0x0202_A8D7, [BUF_CA_PATHS, 0, 0x280, 0]);
+
+    let ch = mem_read8(c, map + 0xF34) as u8;
+    let (var_opt, polls) = find_map_variant(map_id, ch);
+    crate::nativechar::spend(c, polls);
+
+    mem_write32(c, sp, map_id);
+    call(c, SPRINTF, 0x0202_A911, [buf_prefix, FMT_MAP_PREFIX, ARG_MAP_DIR, map_id]);
+
+    match var_opt {
+        None => {
+            call(c, SPRINTF, 0x0202_A91F, [buf_dsl, FMT_MAP_DSL_DEF, buf_prefix, 0]);
+        }
+        Some(v) if v.dsl_var != 0 => {
+            call(c, SPRINTF, 0x0202_A92F, [buf_dsl, FMT_MAP_DSL_VAR, buf_prefix, v.dsl_var as u32]);
+        }
+        Some(_) => {
+            call(c, SPRINTF, 0x0202_A937, [buf_dsl, FMT_MAP_DSL_VAR0, buf_prefix, 0]);
+        }
+    }
+
+    let row = &ds_maps()[map_id as usize];
+    for i in 0..row.n_md {
+        call(c, SPRINTF, 0x0202_A953, [BUF_MD_PATHS + i * 0x40, FMT_MAP_NSBMD, buf_prefix, i]);
+        if i + 1 < row.n_md {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+    for i in 0..row.n_ca {
+        call(c, SPRINTF, 0x0202_A97B, [BUF_CA_PATHS + i * 0x40, FMT_MAP_NSBCA, buf_prefix, i]);
+        if i + 1 < row.n_ca {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+
+    mem_write32(c, sp, row.n_ca);
+    mem_write32(c, sp + 4, BUF_CA_PATHS);
+    call(c, MAP_BUILD, 0x0202_A99D, [map, buf_dsl, row.n_md, BUF_MD_PATHS]);
+
+    (*c).r[13] = sp0;
+    ret(c, lr);
+}
+
+/// `0x0202ABFC(map, dsl_path, n_md, md_paths, n_ca, ca_paths)`: loads G3D models and `.dsl`, builds boxes and trigger meshes.
+unsafe extern "C" fn map_build(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let sp0 = (*c).r[13];
+    let map = (*c).r[0];
+    let dsl_path = (*c).r[1];
+    let n_md = (*c).r[2];
+    let md_paths = (*c).r[3];
+    let n_ca = mem_read32(c, sp0);
+    let ca_paths = mem_read32(c, sp0 + 4);
+
+    let sp = sp0.wrapping_sub(0x10);
+    (*c).r[13] = sp;
+    let mdl_out_p = sp + 8;
+    mem_write32(c, mdl_out_p, 0);
+
+    mem_write32(c, map, n_md);
+    if (n_md as i32) > 0 {
+        let mut i = 0i32;
+        while i < mem_read32(c, map) as i32 {
+            let slot_ctrl = map.wrapping_add(0x84).wrapping_add((i as u32).wrapping_mul(SLOT_STRIDE));
+            call(c, MODEL_FILE_LOAD, 0x0202_AC25, [md_paths.wrapping_add((i as u32) * 0x40), mdl_out_p, 0, 0]);
+            let mdl = mem_read32(c, mdl_out_p);
+            mem_write32(c, sp, 0);
+            mem_write32(c, sp + 4, 0);
+            if i == 0 {
+                call(c, MODEL_INIT, 0x0202_AC3B, [slot_ctrl, mdl, n_ca, ca_paths]);
+            } else {
+                call(c, MODEL_INIT, 0x0202_AC4F, [slot_ctrl, mdl, 0, 0]);
+            }
+            i += 1;
+            if i < mem_read32(c, map) as i32 {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+
+    let dsl = call(c, DSL_LOAD, 0x0202_AC65, [dsl_path, 0, 0, 0]);
+    mem_write32(c, map + 4, dsl);
+    call(c, BUILD_BOXES, 0x0202_AC6F, [map, 0, 0, 0]);
+
+    let dsl = mem_read32(c, map + 4);
+    let tris_base = mem_read32(c, dsl + 0x4C);
+    let n_objs = mem_read32(c, dsl + 0x50) as i32;
+    let mut out_count = 0u32;
+
+    if n_objs > 0 {
+        let mut out_base = map;
+        let mut obj_i = 0i32;
+        while obj_i < n_objs {
+            let objs = mem_read32(c, dsl + 0x54);
+            let attr = mem_read32(c, objs.wrapping_add((obj_i as u32).wrapping_mul(0x48)).wrapping_add(0x44));
+            if attr != 0 {
+                let mut max_v = [i32::MIN; 3];
+                let mut min_v = [i32::MAX; 3];
+                mem_write32(c, out_base + 0xFFC, mem_read32(c, attr));
+                let n_tris = mem_read32(c, attr + 4) as i32;
+                let mut written = 0i32;
+                if n_tris > 0 {
+                    let mut vert_base = out_base;
+                    for t_i in 0..n_tris {
+                        mem_write32(c, out_base + 0x100C, written as u32);
+                        if written > 0x3C {
+                            break;
+                        }
+                        let tri_idx = mem_read32(c, mem_read32(c, attr + 8).wrapping_add((t_i as u32) * 4));
+                        let tri = tris_base.wrapping_add(tri_idx.wrapping_mul(0x38));
+                        let nx = (mem_read32(c, tri + 0x28) as i32) / 50;
+                        crate::nativechar::spend(c, 1);
+                        let ny = (mem_read32(c, tri + 0x2C) as i32) / 50;
+                        crate::nativechar::spend(c, 1);
+                        let nz = (mem_read32(c, tri + 0x30) as i32) / 50;
+                        crate::nativechar::spend(c, 1);
+                        let shift = mem_read32(c, dsl + 0x58) & 0xFF;
+                        for k in 0..3u32 {
+                            let vo = tri + 4 + k * 12;
+                            let x = mem_read32(c, vo) as i32;
+                            let y = mem_read32(c, vo + 4) as i32;
+                            let z = mem_read32(c, vo + 8) as i32;
+                            mem_write16(c, vert_base + 0x1010 + k * 6, arm_asr(x, shift).wrapping_add(nx) as u32);
+                            mem_write16(c, vert_base + 0x1012 + k * 6, arm_asr(y, shift).wrapping_add(ny) as u32);
+                            mem_write16(c, vert_base + 0x1014 + k * 6, arm_asr(z, shift).wrapping_add(nz) as u32);
+                        }
+                        for k in 0..3u32 {
+                            let vo = tri + 4 + k * 12;
+                            let x = mem_read32(c, vo) as i32;
+                            let y = mem_read32(c, vo + 4) as i32;
+                            let z = mem_read32(c, vo + 8) as i32;
+                            if max_v[0] < x {
+                                max_v[0] = x;
+                            }
+                            if max_v[1] < y {
+                                max_v[1] = y;
+                            }
+                            if max_v[2] < z {
+                                max_v[2] = z;
+                            }
+                            if min_v[0] > x {
+                                min_v[0] = x;
+                            }
+                            if min_v[1] > y {
+                                min_v[1] = y;
+                            }
+                            if min_v[2] > z {
+                                min_v[2] = z;
+                            }
+                            if k < 2 {
+                                crate::nativechar::spend(c, 1);
+                            }
+                        }
+                        vert_base = vert_base.wrapping_add(0x12);
+                        written += 1;
+                        if t_i + 1 < n_tris {
+                            crate::nativechar::spend(c, 1);
+                        }
+                    }
+                }
+                if mem_read32(c, out_base + 0x100C) != 0 {
+                    mem_write32(c, out_base + 0x1000, aabb_mid(min_v[0], max_v[0]) as u32);
+                    mem_write32(c, out_base + 0x1004, aabb_mid(min_v[1], max_v[1]) as u32);
+                    mem_write32(c, out_base + 0x1008, aabb_mid(min_v[2], max_v[2]) as u32);
+                }
+                out_base = out_base.wrapping_add(0x53C);
+                out_count += 1;
+            }
+            obj_i += 1;
+            if obj_i < n_objs {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+
+    mem_write32(c, map + 0xFF8, out_count);
+    (*c).r[13] = sp0;
+    ret(c, lr);
+}
+
+/// `0x0202B4D4(map, idx)`: post-load water/environment activation for special map table `0x020627C8`.
+unsafe extern "C" fn map_water_post(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let map = (*c).r[0];
+    let idx = (*c).r[1];
+
+    if mem_read32(c, map + 0x4454) != 0 {
+        call(c, WATER_RESET, 0x0202_B4E7, [0, 0, 0, 0]);
+    }
+    let rec = WATER_POST_TABLE.wrapping_add(idx.wrapping_mul(0x5C));
+    if mem_read32(c, map + 0xFE8) == mem_read32(c, rec + 0x50) {
+        call(c, WATER_INIT, 0x0202_B503, [rec + 0x10, 0, 0, 0]);
+        let mdl = mem_read32(c, map + 0x124);
+        call(c, WATER_BIND, 0x0202_B50F, [mdl, rec, 0, 0]);
+        if (mem_read32(c, rec + 0x58) & 1) != 0 {
+            call(c, WATER_FLAG1, 0x0202_B51D, [0, 0, 0, 0]);
+        }
+        if mem_read32(c, rec + 0x54) == 1 {
+            call(c, WATER_FLAG2, 0x0202_B529, [0, 0, 0, 0]);
+        }
+    }
+    mem_write32(c, map + 0x4454, 1);
+    ret(c, lr);
+}
+
 const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("checkmap", CHECK_MAP, check_map),
     ("spheres", SPHERES_HIT, spheres_hit_hook),
@@ -2075,13 +2557,18 @@ const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("aabb", AABB_FROM_8, aabb_from_8_hook),
     ("in_aabb", POINT_IN_AABB, point_in_aabb_hook),
     ("frustum", FRUSTUM_HITS, frustum_hits_box),
+    ("map_unload", MAP_UNLOAD, map_unload),
     ("map_coll_w", MAP_COLLIDE_WRAP, map_collide_wrap),
     ("boxes", BUILD_BOXES, build_slot_boxes),
     ("cull", MAP_CULL, map_cull),
+    ("map_load", MAP_LOAD, map_load),
+    ("map_files", MAP_LOAD_FILES, map_load_files),
     ("mapdraw", MAP_DRAW, map_draw),
     ("map_trig", MAP_TRIGGER, map_trigger),
+    ("map_build", MAP_BUILD, map_build),
     ("stageanim", MAP_STAGE_ANIM, map_stage_anim),
     ("map_coll", MAP_COLLIDE, map_collide),
+    ("map_water", MAP_WATER_POST, map_water_post),
 ];
 
 /// Whether `SUNPETAL_NATIVE_WORLD` (or the `SUNPETAL_NATIVE` umbrella) requests any world/map hooks.
@@ -2253,5 +2740,33 @@ mod tests {
         assert!(story_trigger_blocked(0x0001, 1));
         assert!(story_trigger_blocked(0x0800, 1));
         assert!(story_trigger_blocked(0x2000, 1));
+    }
+
+    #[test]
+    fn ds_maps_tsv_has_all_92_maps_and_matches_map_zone() {
+        let maps = ds_maps();
+        assert_eq!(maps.len(), 92);
+        for (i, r) in maps.iter().enumerate() {
+            assert_eq!(r.map_id as usize, i);
+            assert_eq!(r.zone, map_zone(i as i32));
+        }
+        assert_eq!(maps[0].n_md, 0);
+        assert_eq!(maps[3].n_ca, 6);
+        assert_eq!(maps[78].init_anim_mode, 1);
+        let (v78, p78) = find_map_variant(78, 9);
+        assert_eq!(p78, 2);
+        assert_eq!(v78.unwrap().dsl_var, 2);
+        assert_eq!(v78.unwrap().anim_id, 0);
+        let (vnone, pnone) = find_map_variant(46, 2);
+        assert_eq!(pnone, 8);
+        assert!(vnone.is_none());
+    }
+
+    #[test]
+    fn aabb_mid_truncates_toward_zero_like_arm() {
+        assert_eq!(aabb_mid(0, 10), 5);
+        assert_eq!(aabb_mid(-10, 10), 0);
+        assert_eq!(aabb_mid(-5, -2), -4);
+        assert_eq!(aabb_mid(10, 7), 9); // d=-3, (-3+1)>>1 = -1 -> 9
     }
 }
