@@ -23,6 +23,7 @@ pub mod nativeinput;
 pub mod nativeload;
 pub mod nativemath;
 pub mod nativeroom;
+pub mod nativesound;
 pub mod nativestep;
 pub mod nativethin;
 #[cfg(feature = "debug-tools")]
