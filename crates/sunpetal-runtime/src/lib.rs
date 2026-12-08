@@ -26,6 +26,7 @@ pub mod nativeroom;
 pub mod nativesound;
 pub mod nativestep;
 pub mod nativethin;
+pub mod nativeui;
 #[cfg(feature = "debug-tools")]
 pub mod nativewalk;
 pub mod nativeworld;

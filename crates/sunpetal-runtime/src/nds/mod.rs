@@ -524,6 +524,9 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     if crate::nativesound::enabled() {
         note(&format!("native sound: {} handlers", crate::nativesound::install()));
     }
+    if crate::nativeui::enabled() {
+        note(&format!("native ui/modes/tasks: {} handlers", crate::nativeui::install()));
+    }
     if crate::nativedraw::wanted() {
         crate::nativedraw::install();
         note("native dialogue draw: glyph blit");

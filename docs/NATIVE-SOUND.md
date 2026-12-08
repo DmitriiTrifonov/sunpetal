@@ -56,3 +56,43 @@
 - Юнит-тесты `nativesound::tests`: 2/2 (`decode_playbgm`, `pick_chapter_bgm`).
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_SOUND=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).
+
+## Э7.3 BGM-контроллер карт и глав и таблица `data/ult/ds_bgm.tsv` (2026-12-07)
+
+Перенесены 4 функции BGM-контроллера ARM9 (346 строк C) в `crates/sunpetal-runtime/src/nativesound.rs` (651 строка, 9 перехватов, флаг `SUNPETAL_NATIVE_SOUND=1`, под `SUNPETAL_NATIVE=1`; новые ключи бисекции: `bgm_map_update`, `bgm_stop`, `bgm_restore_map`, `bgm_play`):
+- `0x02023514` (`bgm_map_update`): остановка ambient-SE, проверка правил глав/прогресса и выбор BGM/ambient-SE карты по таблице `data/ult/ds_bgm.tsv` (`resolve_map_bgm`).
+- `0x02025BA8` (`bgm_stop`): остановка/пауза BGM, сброс `[0x020994C8] = -1` при `pause == 0`, остановка ambient-SE на картах из `stop_ambient` (`9, 24, 29, 78, 79`, на карте 9 — сброс флага `[0x0206B47C]`).
+- `0x02025C04` (`bgm_restore_map`): хвостовой переход в `0x02023514(current_map_id)` без лишнего `ARM_POLL`.
+- `0x02025C18` (`bgm_play`): запуск BGM при `id != current && id != -1` (сброс кучи `0x0204DC50(0)`, загрузка банка `0x02056A50`, старт `0x020569E8`, запись `[0x020994C8]`).
+- Таблица данных `data/ult/ds_bgm.tsv` (19 правил глав/прогресса, 12 карт по умолчанию, 5 карт `stop_ambient`), вшитая через `include_str!` и разобранная в `DsBgmTable` (`OnceLock`).
+
+**КТ (авто, 2026-12-07):**
+- Юнит-тесты `nativesound::tests`: 4/4 (`decode_playbgm`, `pick_chapter_bgm`, `ds_bgm_tsv_parses_and_resolves_map_defaults`, `ds_bgm_tsv_resolves_chapter_overrides`).
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_SOUND=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).
+
+## Э7.4 Менеджер SE/BGM/3D-звука и слотов SE-объектов (2026-12-08)
+
+Перенесены 20 функций менеджера SE/BGM/3D-звука и слотов SE-объектов ARM9 (`0x0205641C`..`0x02056A98`, `0x02056CB8`..`0x02056CF8`, ~670 строк C; `0x02056A9C` — 3D-рендер GX, оставлен вне звукового слоя) в `crates/sunpetal-runtime/src/nativesound.rs` (1170 строк, 29 перехватов, флаг `SUNPETAL_NATIVE_SOUND=1`, под `SUNPETAL_NATIVE=1`):
+- Пул голосовых SE и разрешение ID: `0x020564A8` (`se_pool_pick`), `0x020564C8` (`se_resolve_id` — 35 голосовых пулов `-9999..=-9965` и таблица `0x02060D1C` для `0..0x464`), `0x02056A64` (`se_id_valid`), `0x02056A7C` (`bgm_id_valid`), `0x02056734` (`bgm_sdat_id`), `0x02056754` (`bgm_bank_id`).
+- Запуск/остановка SE и 3D-затухание/панорамирование от камеры: `0x02056774` (`se_play` — маршрутизация `0x800..=0x81C` в SSEQ/STRM/SE через `classify_se_sdat`, расстояние до слушателя `0x020712FC`, матрица камеры `0x02071108`, панорама `finish_3d_pan`), `0x020569E0` (`se_stop` — хвостовой переход в `0x0204DD00`).
+- Управление BGM и звуковой кучей: `0x020569E8` (`bgm_start_raw` — SSEQ или STRM при `bank == -2`), `0x02056A20` (`bgm_stop_raw`), `0x02056A34` (`se_load_group_off` — `group + 3`), `0x02056A40` (`snd_heap_load_both`), `0x02056A50` (`bgm_load_bank`).
+- Вспомогательные объекты: `0x0205641C` (`se_wave_init` — LCG-инициализация 3 дорожек портрета/волны), `0x02056A8C`/`0x02056A98`/`0x02056CB8`/`0x02056CD0`/`0x02056CE8`/`0x02056CF8` (конструктор/деструктор/позиция/сброс/стоп/статус 6 слотов SE-объектов `0x02075B38`).
+
+**КТ (авто, 2026-12-08):**
+- Юнит-тесты `nativesound::tests`: 7/7 (добавлены `se_and_bgm_id_ranges_and_voice_pools`, `classify_se_sdat_routes_sseq_strm_and_se`, `finish_3d_pan_matches_fx32_rounding`).
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_SOUND=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, все тесты, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).
+
+## Э7.5 Шов событий `SoundEvent` и `SUNPETAL_SOUND_LOG=1` (2026-12-08)
+
+Поверх нативного менеджера `crates/sunpetal-runtime/src/nativesound.rs` (1341 строка, 29 перехватов) добавлен наблюдаемый шов событий для У7.8 / K-146:
+- Типы `SoundEvent` (`BgmStart`, `BgmStop`, `BgmPause`, `SePlay`, `SeStop`), `SeKind` (`Se`, `Sseq(u32)`, `Strm(u32)`), `Se3d` (`volume`, `pan`, `dist`), подписка `set_sink(Option<SoundSink>)` (нулевой накладной расход при отсутствии подписчика и лога — `AtomicBool` + `OnceLock<bool>`) и форматтер `format_event`.
+- Испускание из `bgm_start_raw`, `bgm_stop` (`BgmPause`/`BgmStop` с флагом `IN_BGM_STOP` без дубля от `bgm_stop_raw`), `bgm_stop_raw` (прямые вызовы оверлеев), `se_play` (с 3D-параметрами при `pos_ptr != 0`) и `se_stop`.
+- Журнал `SUNPETAL_SOUND_LOG=1` пишет строки `sound-event vb=... BGM <id> start|stop|pause ...` и `sound-event vb=... SE ...` в `stderr` (закрывает также **У7.8** в `docs/ULTIMATE-IMPORT.md`).
+
+**КТ (авто, 2026-12-08):**
+- Юнит-тесты `nativesound::tests`: 9/9 (добавлены `format_event_covers_all_variants`, `sound_sink_receives_and_clears_events`).
+- Проверка `SUNPETAL_NATIVE_SOUND=1 SUNPETAL_SOUND_LOG=1` на 19 сценах (`dialogref 4000`): 112 событий BGM (17 различных ID) и 3150 событий SE; **19/19 переходов `<PLAYBGM>`** в скриптах ROM (`C01_01`, `C06_05`, `C07_36`, `C12_09`, `C15_02`, `C16_01`) совпали с логом.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_SOUND=1` и `SUNPETAL_NATIVE=1`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, 181+155 тестов, `gpu`, `cargo fmt`, `cargo clippy -D warnings`).
