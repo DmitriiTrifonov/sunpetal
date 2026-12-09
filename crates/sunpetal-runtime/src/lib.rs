@@ -18,13 +18,16 @@ pub mod nativedialog;
 pub mod nativedraw;
 pub mod nativeend;
 pub mod nativeflag;
+pub mod nativefont;
 pub mod nativefx;
 pub mod nativeinput;
 pub mod nativeload;
 pub mod nativemath;
 pub mod nativeroom;
+pub mod nativesave;
 pub mod nativesound;
 pub mod nativestep;
+pub mod nativetext;
 pub mod nativethin;
 pub mod nativeui;
 #[cfg(feature = "debug-tools")]

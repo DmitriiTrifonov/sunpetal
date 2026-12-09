@@ -1541,7 +1541,7 @@ pub fn install() -> usize {
     };
     let mut n = 0;
     crate::machine(|m| {
-        for &(name, addr, f) in ALL {
+        for &(name, addr, f) in ALL.iter().chain(crate::nativesave::ALL.iter()).chain(crate::nativefont::ALL.iter()).chain(crate::nativetext::ALL.iter()) {
             if pick.as_ref().is_none_or(|p| p.contains(&name)) {
                 m.override_fn(9, addr, f);
                 n += 1;
@@ -1572,12 +1572,17 @@ mod tests {
         use std::collections::HashSet;
         let mut names = HashSet::new();
         let mut addrs = HashSet::new();
-        for &(name, addr, _) in ALL {
+        for &(name, addr, _) in ALL.iter().chain(crate::nativesave::ALL.iter()).chain(crate::nativetext::ALL.iter()) {
             assert!(names.insert(name), "duplicate hook name: {name}");
             assert!(addrs.insert(addr), "duplicate hook addr: {addr:#x}");
             assert_eq!(addr & 1, 1, "expected Thumb key for {name}: {addr:#x}");
         }
-        assert_eq!(ALL.len(), 69);
+        for &(name, addr, _) in crate::nativefont::ALL {
+            assert!(names.insert(name), "duplicate hook name: {name}");
+            assert!(addrs.insert(addr), "duplicate hook addr: {addr:#x}");
+            assert_eq!(addr & 3, 0, "expected ARM key for {name}: {addr:#x}");
+        }
+        assert_eq!(ALL.len() + crate::nativesave::ALL.len() + crate::nativefont::ALL.len() + crate::nativetext::ALL.len(), 154);
     }
 
     #[test]

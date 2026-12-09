@@ -1,6 +1,6 @@
 # Нативный интерфейс, режимы и оверлеи (K-231, Э8)
 
-Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`.
+Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`.
 
 ## Э8.1 Разведка меню, чемодана, головоломок и режимов игры (2026-12-08)
 
@@ -75,3 +75,16 @@
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, 185 + 155 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
 
+
+## Э8.4 Текстовый контроллер, шрифт/тайловая карта и сохранение `GameState` (2026-12-09)
+
+Добавлены три модуля под общим флагом `SUNPETAL_NATIVE_UI=1` (подключаются через `nativeui::install()`, итого 5 214 строк, 154 перехвата: 130 Thumb + 24 ARM; `timelog` E8.4: 1,02 ч):
+- **`crates/sunpetal-runtime/src/nativesave.rs`** (1 019 строк, 22 Thumb-функции `0x0204E620..0x0204F574`): `GameState` (`game_state_init`, `game_state_reset_world`, `game_state_set_map`, `game_state_ctor_chars`), слоты состояния персонажей и анимаций карты (`char_slot_alloc/find/reset/save/restore`, `map_anim_save/restore`), упаковка/распаковка и применение сохранения `.sav` (`save_card_finish`, `save_pack_state`, `save_unpack_state`, `save_apply_load`, `save_set_buffer`), конфигурация 2D-регистров дисплеев `DISPCNT`/`BGxCNT` (`disp_cfg_main/sub/both_idx/main_idx/sub_idx`) и конструктор текстового холста (`text_canvas_ctor`).
+- **`crates/sunpetal-runtime/src/nativefont.rs`** (1 199 строк, 24 ARM-функции `0x02033184..0x020343F4`): библиотека шрифтов и `CharCanvas` NNS_G2d (`g2d_set_alloc_cb`, `font_cmap_find`, `font_init`, `font_find_glyph`, `font_char_widths`, `font_calc_line_width`, `font_calc_text_rect`, `obj_canvas_tile_index`, `obj_shape_attr`, `canvas_clear_tile`, `canvas_blit_tile`, `canvas_draw_glyph_bg` с переиспользованием `nativedraw::draw_glyph`, `canvas_draw_glyph_obj`, `canvas_clear_all/rows/area_bg/area_obj`, `canvas_init_core/bg/obj`, `canvas_draw_char`, `canvas_make_text_scr`, `canvas_fill_scr_rect`, `canvas_make_obj_oam`).
+- **`crates/sunpetal-runtime/src/nativetext.rs`** (1 391 строка, 39 Thumb-функций `0x02021394..0x020223EC`): текстовый контроллер и окна диалога (`text_reconfig_task`, `text_open/clear/close_window`, `text_append_str`, `text_newline`, `text_handle_ctrl`, `text_next_char`, `text_measure_line`, `text_align_line`, `text_draw_one_char`, `text_step_typewriter`, `text_has_more`, `text_update_typing/wait/choice`), обёртки шрифта и VRAM-холста (`font_load/unload_file`, `bg_get_scr_ptr`, `font_get_bpp`, `font_gen_palette`, `text_win_init_canvas/free_buf/upload_vram/clear_canvas/draw_str/draw_char/font_height/get_glyph/scroll_up`), кодеки `utf16_to_utf8`/`utf8_to_utf16`, таблица шрифтов по языку (`lang_to_font_id`), уровни прогресса (`progress_tier_a/b`), слот портрета (`portrait_load_slot`) и задачи текстовых окон (`text_spawn/reconfig/destroy_window`).
+
+**КТ (авто, 2026-12-09):**
+- Юнит-тесты (10/10): `nativeui::tests` (4, включая проверку уникальности всех 154 ключей и адресов), `nativesave::tests` (2), `nativefont::tests` (2), `nativetext::tests` (2).
+- Прицельные прогоны (`C01_01` × 3 000 кадров, титул + меню `Request`, чемодан `C02_01` с тапами) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, 191 + 155 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
