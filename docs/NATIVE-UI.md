@@ -61,3 +61,17 @@
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, 183 + 155 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
 
+## Э8.3 Менеджер 2D UI-объектов (2026-12-09)
+
+В `crates/sunpetal-runtime/src/nativeui.rs` (1600 строк, 69 перехватов, +35 функций `0x0204BE94..0x0204C4E8`, 0 HW DS) перенесён слой 2D-виджетов, тач-ввода и кнопок, общий для `ov1`, `ov3`, `ov4` и `ov6`:
+- **`TouchPad` (`vtable 0x02065C40`, 4 функции, `0x0204BE94..0x0204BECC`):** `touch_pad_ctor`/`dtor`/`del_dtor`/`update` — вычитывание очереди касаний `0x0202CAAC` с пороговым фильтром дребезга (`touch_axis_step`, `±2` пикс.).
+- **`TouchDrag` (`vtable 0x02065C30`, 4 функции, `0x0204BF6C..0x0204C008`):** `touch_drag_ctor`/`update`/`del_dtor`/`dtor` — смещение касания относительно центра `(128, 96)` через `0x0204CBF0`.
+- **`UiButton` (`vtable 0x02065C50`, 15 функций, `0x0204C00C..0x0204C334`):** `ui_btn_ctor`/`ctor2`/`dtor`/`del_dtor`/`dtor2`, `ui_btn_init` (разбор дескриптора и слотов анимаций), `ui_btn_update` (автомат состояний `1` idle → `2` trigger → `3` held → `1`), `ui_btn_set_state_0..3`, `ui_btn_set_pos`/`get_pos`, `ui_btn_set_visible`, `ui_btn_hit_test` (`hit_rect_contains`), `ui_btn_is_anim_playing`.
+- **`UiButtonGroup` и `UiButtonElem` (`vtable 0x02065C60`/`0x02065C70`, 12 функций, `0x0204C35C..0x0204C4E8`):** `ui_group_ctor`/`dtor`/`del_dtor`/`create`/`clear`/`update`/`set_pos`/`sync_pos`/`get`, `ui_elem_ctor`/`dtor`. Циклы выровнены по `ARM_POLL` (`spend(c, 1)` на обратных переходах), `ui_group_set_pos` делает хвостовой переход `bx r3` без лишнего `spend`.
+
+**КТ (авто, 2026-12-09):**
+- Юнит-тесты `nativeui::tests`: 4/4 (`mode_table_matches_known_overlays`, `hook_table_has_unique_keys_and_addresses` — 69 ключей, `touch_jitter_filter_respects_threshold`, `button_hit_rect_is_inclusive_on_edges`).
+- Прицельные UI-сценарии (титул + меню Request, меню ходьбы `C02_01`, чемодан с тапами по кнопкам) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, 185 + 155 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
+

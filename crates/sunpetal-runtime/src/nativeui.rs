@@ -62,6 +62,57 @@ const TASK_SET_USER: u32 = 0x0202_CA45;
 const TASK_GET_USER: u32 = 0x0202_CA51;
 const TASK_MGR_FLAG: u32 = 0x0202_CA55;
 
+// Hooked Thumb addresses (Э8.3: 2D UI object / touch / button / group manager)
+const TOUCH_PAD_CTOR: u32 = 0x0204_BE95;
+const TOUCH_PAD_DTOR: u32 = 0x0204_BEBD;
+const TOUCH_PAD_DEL_DTOR: u32 = 0x0204_BEC1;
+const TOUCH_PAD_UPDATE: u32 = 0x0204_BECD;
+
+const TOUCH_DRAG_CTOR: u32 = 0x0204_BF6D;
+const TOUCH_DRAG_UPDATE: u32 = 0x0204_BF8D;
+const TOUCH_DRAG_DEL_DTOR: u32 = 0x0204_BFFD;
+const TOUCH_DRAG_DTOR: u32 = 0x0204_C009;
+
+const UI_BTN_CTOR: u32 = 0x0204_C00D;
+const UI_BTN_CTOR2: u32 = 0x0204_C041;
+const UI_BTN_DTOR: u32 = 0x0204_C075;
+const UI_BTN_DEL_DTOR: u32 = 0x0204_C091;
+const UI_BTN_DTOR2: u32 = 0x0204_C0B5;
+const UI_BTN_INIT: u32 = 0x0204_C0D1;
+const UI_BTN_UPDATE: u32 = 0x0204_C15D;
+const UI_BTN_SET_STATE_0: u32 = 0x0204_C1B9;
+const UI_BTN_SET_STATE_1: u32 = 0x0204_C1CD;
+const UI_BTN_SET_STATE_2: u32 = 0x0204_C1E1;
+const UI_BTN_SET_STATE_3: u32 = 0x0204_C1F5;
+const UI_BTN_SET_POS: u32 = 0x0204_C209;
+const UI_BTN_GET_POS: u32 = 0x0204_C275;
+const UI_BTN_SET_VISIBLE: u32 = 0x0204_C295;
+const UI_BTN_HIT_TEST: u32 = 0x0204_C2C5;
+const UI_BTN_IS_ANIM_PLAYING: u32 = 0x0204_C335;
+
+const UI_GROUP_CTOR: u32 = 0x0204_C35D;
+const UI_GROUP_DTOR: u32 = 0x0204_C379;
+const UI_GROUP_DEL_DTOR: u32 = 0x0204_C38D;
+const UI_GROUP_CREATE: u32 = 0x0204_C3A9;
+const UI_ELEM_CTOR: u32 = 0x0204_C41D;
+const UI_ELEM_DTOR: u32 = 0x0204_C439;
+const UI_GROUP_CLEAR: u32 = 0x0204_C445;
+const UI_GROUP_UPDATE: u32 = 0x0204_C461;
+const UI_GROUP_SET_POS: u32 = 0x0204_C489;
+const UI_GROUP_SYNC_POS: u32 = 0x0204_C495;
+const UI_GROUP_GET: u32 = 0x0204_C4E9;
+
+// 2D UI C++ vtable addresses in ARM9 RODATA
+const VTABLE_TOUCH_DRAG: u32 = 0x0206_5C30;
+const VTABLE_TOUCH_PAD: u32 = 0x0206_5C40;
+const VTABLE_UI_BTN: u32 = 0x0206_5C50;
+const VTABLE_UI_GROUP: u32 = 0x0206_5C60;
+const VTABLE_UI_ELEM: u32 = 0x0206_5C70;
+
+const UI_ELEM_STRIDE: u32 = 0x34;
+const UI_DESC_STRIDE: u32 = 0x1C;
+const SPRITE_SLOT_STRIDE: u32 = 0x90;
+
 // ARM9 callees (NitroSDK / runtime)
 const GX_SET_MASTER_BRIGHT: u32 = 0x0200_350C; // ARM
 const MEMSET: u32 = 0x0200_9568; // ARM
@@ -72,13 +123,30 @@ const FS_LOAD_OVERLAY_INFO: u32 = 0x0200_CAC4; // ARM
 const FS_LOAD_OVERLAY_IMAGE_ASYNC: u32 = 0x0200_CBC0; // ARM
 const FS_START_OVERLAY: u32 = 0x0200_CCE0; // ARM
 const FS_UNLOAD_OVERLAY: u32 = 0x0200_CEC4; // ARM
+const FADD: u32 = 0x0201_82C0; // ARM
+const FLOAT_TO_INT: u32 = 0x0201_8BB4; // ARM
+const INT_TO_FLOAT: u32 = 0x0201_8BE8; // ARM
+const FSUB: u32 = 0x0201_8E1C; // ARM
+const VEC_NEW: u32 = 0x0201_ACFC; // ARM
+const VEC_DELETE: u32 = 0x0201_AF50; // ARM
+const SPRITE_CREATE: u32 = 0x0201_D439; // Thumb
+const SPRITE_DESTROY: u32 = 0x0201_D445; // Thumb
+const SPRITE_SET_POS: u32 = 0x0201_D531; // Thumb
+const SPRITE_GET_POS_PTR: u32 = 0x0201_D54D; // Thumb
+const SPRITE_SET_VISIBLE: u32 = 0x0201_D661; // Thumb
+const SPRITE_IS_DONE: u32 = 0x0201_D715; // Thumb
 const SYS_SUBSYS_INIT: u32 = 0x0201_D829; // Thumb
 const SYS_SUBSYS_FINI: u32 = 0x0201_D865; // Thumb
 const HEAP_ALLOC_DEFAULT: u32 = 0x0202_BF45; // Thumb
 const HEAP_FREE_DEFAULT: u32 = 0x0202_BF71; // Thumb
 const HEAP_ALLOC: u32 = 0x0202_BF85; // Thumb
 const HEAP_FREE: u32 = 0x0202_BF95; // Thumb
+const OPERATOR_DELETE: u32 = 0x0202_BFB5; // Thumb
+const TOUCH_READ_QUEUE: u32 = 0x0202_CAAD; // Thumb
 const TICK_AUX: u32 = 0x0202_CB7C; // ARM
+const UI_BTN_APPLY_STATE: u32 = 0x0204_CA11; // Thumb
+const VEC2_I16_ADD: u32 = 0x0204_CBCD; // Thumb
+const VEC2_I16_SUB: u32 = 0x0204_CBF1; // Thumb
 const SND_SYS_INIT: u32 = 0x0204_DAE9; // Thumb
 const SND_SYS_SETUP: u32 = 0x0204_DBB1; // Thumb
 const SAVE_STATE_INIT: u32 = 0x0204_E659; // Thumb
@@ -766,6 +834,620 @@ unsafe extern "C" fn task_mgr_flag(c: *mut Cpu) {
     ret(c, (*c).r[14]);
 }
 
+// ============================================================================
+// 2D UI object / touch / button / group manager (0x0204BE94..0x0204C500)
+// ============================================================================
+
+/// Single-axis touch jitter filter (`|sample - last| >= thresh`).
+fn touch_axis_step(sample: i16, last: i16, thresh: u16) -> Option<i16> {
+    let diff = (sample as i32 - last as i32).wrapping_abs();
+    if diff >= thresh as i32 {
+        Some(sample)
+    } else {
+        None
+    }
+}
+
+/// Inclusive 2D button hit-test matching `0x0204C2C4` (`[bx + rx .. bx + rx + rw - 1]`).
+fn hit_rect_contains(bx: i16, by: i16, rx: i16, ry: i16, rw: i16, rh: i16, px: i32, py: i32) -> bool {
+    let x0 = rx.wrapping_add(bx) as i32;
+    let y0 = ry.wrapping_add(by) as i32;
+    let x1 = x0.wrapping_add(rw as i32).wrapping_sub(1);
+    let y1 = y0.wrapping_add(rh as i32).wrapping_sub(1);
+    px >= x0 && px <= x1 && py >= y0 && py <= y1
+}
+
+/// `0x0204BE94`: `TouchPad` constructor.
+unsafe extern "C" fn touch_pad_ctor(c: *mut Cpu) {
+    let this = (*c).r[0];
+    w32(c, this, VTABLE_TOUCH_PAD);
+    w16(c, this + 0x04, 0);
+    w16(c, this + 0x06, 0);
+    w32(c, this + 0x08, 0);
+    w32(c, this + 0x0C, 0);
+    w32(c, this + 0x10, 1);
+    w16(c, this + 0x14, 0xFF80); // -128
+    w16(c, this + 0x16, 0xFF80);
+    w16(c, this + 0x1A, 2);
+    w16(c, this + 0x18, 2);
+    ret(c, (*c).r[14]);
+}
+
+/// `0x0204BEBC`: `TouchPad` non-deleting destructor (no-op).
+unsafe extern "C" fn touch_pad_dtor(c: *mut Cpu) {
+    ret(c, (*c).r[14]);
+}
+
+/// `0x0204BEC0`: `TouchPad` deleting destructor.
+unsafe extern "C" fn touch_pad_del_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    call(c, OPERATOR_DELETE, 0x0204_BEC9, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204BECC`: `TouchPad::update` — drain touch queue with optional jitter threshold.
+unsafe extern "C" fn touch_pad_update(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(0x28);
+    let buf = (*c).r[13];
+    let prev = r32(c, this + 0x08);
+    w32(c, this + 0x0C, prev);
+    w32(c, this + 0x08, 0);
+    let count = call(c, TOUCH_READ_QUEUE, 0x0204_BEE1, [buf, 0, 0, 0]) as i32;
+    if count > 0 {
+        for i in 0..count {
+            let entry = buf.wrapping_add((i as u32) * 8);
+            let validity = r16(c, entry + 6);
+            let touch = r16(c, entry + 4);
+            if validity == 0 && touch != 0 {
+                w32(c, this + 0x08, 1);
+                if r32(c, this + 0x10) != 0 {
+                    let sx = r16(c, entry) as i16;
+                    let lx = r16(c, this + 0x14) as i16;
+                    let tx = r16(c, this + 0x18) as u16;
+                    if let Some(nx) = touch_axis_step(sx, lx, tx) {
+                        w16(c, this + 0x04, nx as u16 as u32);
+                        w16(c, this + 0x14, nx as u16 as u32);
+                    }
+                    let sy = r16(c, entry + 2) as i16;
+                    let ly = r16(c, this + 0x16) as i16;
+                    let ty = r16(c, this + 0x1A) as u16;
+                    if let Some(ny) = touch_axis_step(sy, ly, ty) {
+                        w16(c, this + 0x06, ny as u16 as u32);
+                        w16(c, this + 0x16, ny as u16 as u32);
+                    }
+                } else {
+                    let sx = r16(c, entry);
+                    let sy = r16(c, entry + 2);
+                    w16(c, this + 0x04, sx);
+                    w16(c, this + 0x06, sy);
+                    w16(c, this + 0x14, sx);
+                    w16(c, this + 0x16, sy);
+                }
+            }
+            if i + 1 < count {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+    if r32(c, this + 0x08) == 0 {
+        w16(c, this + 0x14, 0xFF80);
+        w16(c, this + 0x16, 0xFF80);
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(0x28);
+    ret(c, lr);
+}
+
+/// `0x0204BF6C`: `TouchDrag` constructor.
+unsafe extern "C" fn touch_drag_ctor(c: *mut Cpu) {
+    let this = (*c).r[0];
+    w32(c, this, VTABLE_TOUCH_DRAG);
+    w16(c, this + 0x04, 0x80);
+    w16(c, this + 0x06, 0x60);
+    w16(c, this + 0x08, 0);
+    w16(c, this + 0x0A, 0xFFFF);
+    w16(c, this + 0x0C, 0);
+    w16(c, this + 0x0E, 0xFFFF);
+    ret(c, (*c).r[14]);
+}
+
+/// `0x0204BF8C`: `TouchDrag::update(pad)`.
+unsafe extern "C" fn touch_drag_update(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let pad = (*c).r[1];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    if r32(c, pad + 0x08) != 0 && r32(c, pad + 0x0C) == 0 {
+        let diff = call(c, VEC2_I16_SUB, 0x0204_BFA9, [pad + 4, this + 4, 0, 0]);
+        w16(c, this + 0x08, diff & 0xFFFF);
+        w16(c, this + 0x0A, diff >> 16);
+    }
+    if r32(c, pad + 0x08) != 0 {
+        let diff = call(c, VEC2_I16_SUB, 0x0204_BFDB, [pad + 4, this + 4, 0, 0]);
+        w16(c, this + 0x0C, diff & 0xFFFF);
+        w16(c, this + 0x0E, diff >> 16);
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204BFFC`: `TouchDrag` deleting destructor.
+unsafe extern "C" fn touch_drag_del_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    call(c, OPERATOR_DELETE, 0x0204_C005, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C008`: `TouchDrag` non-deleting destructor (no-op).
+unsafe extern "C" fn touch_drag_dtor(c: *mut Cpu) {
+    ret(c, (*c).r[14]);
+}
+
+unsafe fn ui_btn_ctor_body(c: *mut Cpu, this: u32) {
+    w32(c, this, VTABLE_UI_BTN);
+    w16(c, this + 0x04, 0xFFFF);
+    w16(c, this + 0x06, 0);
+    w16(c, this + 0x08, 0);
+    w16(c, this + 0x0A, 0);
+    w16(c, this + 0x0C, 0);
+    w32(c, this + 0x10, 0xFFFF_FFFF);
+    w32(c, this + 0x14, 0);
+    w32(c, this + 0x18, 0xFFFF_FFFF);
+    w32(c, this + 0x1C, 0xFFFF_FFFF);
+    w32(c, this + 0x28, 1);
+    w32(c, this + 0x2C, 1);
+    for i in 0..4u32 {
+        w16(c, this + 0x20 + i * 2, 0xFFFF);
+        if i < 3 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+}
+
+/// `0x0204C00C`: `UiButton` base constructor.
+unsafe extern "C" fn ui_btn_ctor(c: *mut Cpu) {
+    ui_btn_ctor_body(c, (*c).r[0]);
+    ret(c, (*c).r[14]);
+}
+
+/// `0x0204C040`: `UiButton` complete constructor.
+unsafe extern "C" fn ui_btn_ctor2(c: *mut Cpu) {
+    ui_btn_ctor_body(c, (*c).r[0]);
+    ret(c, (*c).r[14]);
+}
+
+unsafe fn ui_btn_dtor_body(c: *mut Cpu, this: u32, ret_addr: u32) {
+    w32(c, this, VTABLE_UI_BTN);
+    let mgr = r32(c, this + 0x14);
+    if mgr != 0 {
+        let idx = r32(c, this + 0x1C);
+        call(c, SPRITE_DESTROY, ret_addr, [mgr, idx, 0, 0]);
+    }
+}
+
+/// `0x0204C074`: `UiButton` non-deleting destructor (variant 1).
+unsafe extern "C" fn ui_btn_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    ui_btn_dtor_body(c, this, 0x0204_C089);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C090`: `UiButton` deleting destructor.
+unsafe extern "C" fn ui_btn_del_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    ui_btn_dtor_body(c, this, 0x0204_C0A5);
+    call(c, OPERATOR_DELETE, 0x0204_C0AB, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C0B4`: `UiButton` non-deleting destructor (variant 2).
+unsafe extern "C" fn ui_btn_dtor2(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    ui_btn_dtor_body(c, this, 0x0204_C0C9);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C0D0`: `UiButton::init(mgr, res_id, desc)`.
+unsafe extern "C" fn ui_btn_init(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let mgr = (*c).r[1];
+    let res_id = (*c).r[2];
+    let desc = (*c).r[3];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    w16(c, this + 0x04, r16(c, desc));
+    w16(c, this + 0x06, r16(c, desc + 0x06));
+    w16(c, this + 0x08, r16(c, desc + 0x08));
+    w16(c, this + 0x0A, r16(c, desc + 0x0A));
+    w16(c, this + 0x0C, r16(c, desc + 0x0C));
+    w32(c, this + 0x10, r32(c, desc + 0x10));
+    w32(c, this + 0x28, 1);
+    w32(c, this + 0x2C, 1);
+    w32(c, this + 0x14, mgr);
+    w32(c, this + 0x18, res_id);
+    for i in 0..4u32 {
+        w16(c, this + 0x20 + i * 2, 0xFFFF);
+        if i < 3 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+    let n_anim = r16(c, desc + 0x14) as i16 as i32;
+    if n_anim > 0 {
+        for i in 0..n_anim {
+            let arr = r32(c, desc + 0x18);
+            let off = (i as u32) * 8;
+            let slot = r32(c, arr.wrapping_add(off));
+            let anim = r16(c, arr.wrapping_add(off + 4));
+            w16(c, this.wrapping_add(slot << 1).wrapping_add(0x20), anim);
+            if i + 1 < n_anim {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+    let sprite_idx = call(c, SPRITE_CREATE, 0x0204_C143, [r32(c, this + 0x14), 0, r32(c, this + 0x18), 0]);
+    w32(c, this + 0x1C, sprite_idx);
+    let pos_x = r16(c, desc + 2) as i16 as i32 as u32;
+    let pos_y = r16(c, desc + 4) as i16 as i32 as u32;
+    call(c, UI_BTN_SET_POS, 0x0204_C153, [this, pos_x, pos_y, 0]);
+    call(c, UI_BTN_APPLY_STATE, 0x0204_C159, [this, 0, 0, 0]);
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C15C`: `UiButton::update(pad)` — state machine (1: idle, 2: trigger, 3: held).
+unsafe extern "C" fn ui_btn_update(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let pad = (*c).r[1];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    match r32(c, this + 0x10) as i32 {
+        1 => {
+            if r32(c, pad + 0x08) != 0 && r32(c, pad + 0x0C) == 0 {
+                let tx = r16(c, pad + 0x04) as i16 as i32 as u32;
+                let ty = r16(c, pad + 0x06) as i16 as i32 as u32;
+                if call(c, UI_BTN_HIT_TEST, 0x0204_C199, [this, tx, ty, 0]) != 0 {
+                    call(c, UI_BTN_SET_STATE_2, 0x0204_C1A3, [this, 0, 0, 0]);
+                }
+            }
+        }
+        2 => {
+            call(c, UI_BTN_SET_STATE_3, 0x0204_C1A9, [this, 0, 0, 0]);
+        }
+        3 if r32(c, pad + 0x08) == 0 => {
+            call(c, UI_BTN_SET_STATE_1, 0x0204_C1B5, [this, 0, 0, 0]);
+        }
+        _ => {}
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+unsafe fn ui_btn_set_state(c: *mut Cpu, target: u32, ret_addr: u32) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    if r32(c, this + 0x10) != target {
+        w32(c, this + 0x10, target);
+        call(c, UI_BTN_APPLY_STATE, ret_addr, [this, target, 0, 0]);
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C1B8`: `UiButton::set_state(0)`.
+unsafe extern "C" fn ui_btn_set_state_0(c: *mut Cpu) {
+    ui_btn_set_state(c, 0, 0x0204_C1C9);
+}
+
+/// `0x0204C1CC`: `UiButton::set_state(1)`.
+unsafe extern "C" fn ui_btn_set_state_1(c: *mut Cpu) {
+    ui_btn_set_state(c, 1, 0x0204_C1DD);
+}
+
+/// `0x0204C1E0`: `UiButton::set_state(2)`.
+unsafe extern "C" fn ui_btn_set_state_2(c: *mut Cpu) {
+    ui_btn_set_state(c, 2, 0x0204_C1F1);
+}
+
+/// `0x0204C1F4`: `UiButton::set_state(3)`.
+unsafe extern "C" fn ui_btn_set_state_3(c: *mut Cpu) {
+    ui_btn_set_state(c, 3, 0x0204_C205);
+}
+
+unsafe fn round_px_to_fx(c: *mut Cpu, v: i32, ret_i2f: u32, ret_adj: u32, ret_f2i: u32) -> u32 {
+    let shifted = (v as u32) << 12;
+    let f = call(c, INT_TO_FLOAT, ret_i2f, [shifted, 0, 0, 0]);
+    let adj = if v > 0 { call(c, FADD, ret_adj, [0x3F00_0000, f, 0, 0]) } else { call(c, FSUB, ret_adj, [f, 0x3F00_0000, 0, 0]) };
+    call(c, FLOAT_TO_INT, ret_f2i, [adj, 0, 0, 0])
+}
+
+/// `0x0204C208`: `UiButton::set_pos(x, y)`.
+unsafe extern "C" fn ui_btn_set_pos(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let x = (*c).r[1] as i32;
+    let y = (*c).r[2] as i32;
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    let sp = (*c).r[13];
+    let fx_x = round_px_to_fx(c, x, 0x0204_C21B, 0x0204_C225, 0x0204_C239);
+    w32(c, sp, fx_x);
+    let fx_y = round_px_to_fx(c, y, 0x0204_C245, 0x0204_C24F, 0x0204_C263);
+    w32(c, sp + 4, fx_y);
+    let mgr = r32(c, this + 0x14);
+    let idx = r32(c, this + 0x1C);
+    call(c, SPRITE_SET_POS, 0x0204_C26F, [mgr, idx, sp, 0]);
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C274`: `UiButton::get_pos(out_x, out_y)`.
+unsafe extern "C" fn ui_btn_get_pos(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let out_x = (*c).r[1];
+    let out_y = (*c).r[2];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    let ptr = call(c, SPRITE_GET_POS_PTR, 0x0204_C285, [r32(c, this + 0x14), r32(c, this + 0x1C), 0, 0]);
+    let x = ((r32(c, ptr) as i32) >> 12) as u32;
+    let y = ((r32(c, ptr + 4) as i32) >> 12) as u32;
+    w16(c, out_x, x);
+    w16(c, out_y, y);
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C294`: `UiButton::set_visible(vis)`.
+unsafe extern "C" fn ui_btn_set_visible(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let vis = (*c).r[1];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    w32(c, this + 0x28, vis);
+    let mgr = r32(c, this + 0x14);
+    if mgr != 0 {
+        let state = r32(c, this + 0x10);
+        let anim = r16(c, this.wrapping_add(state << 1).wrapping_add(0x20)) as i16;
+        let show = u32::from(anim >= 0 && r32(c, this + 0x28) != 0);
+        call(c, SPRITE_SET_VISIBLE, 0x0204_C2C1, [mgr, r32(c, this + 0x1C), show, 0]);
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C2C4`: `UiButton::hit_test(px, py) -> 0|1`.
+unsafe extern "C" fn ui_btn_hit_test(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let px = (*c).r[1] as i32;
+    let py = (*c).r[2] as i32;
+    let rx = r16(c, this + 0x06) as i16;
+    let ry = r16(c, this + 0x08) as i16;
+    let rw = r16(c, this + 0x0A) as i16;
+    let rh = r16(c, this + 0x0C) as i16;
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    let sp = (*c).r[13];
+    call(c, UI_BTN_GET_POS, 0x0204_C2E9, [this, sp, sp + 2, 0]);
+    let bx = r16(c, sp) as i16;
+    let by = r16(c, sp + 2) as i16;
+    (*c).r[0] = u32::from(hit_rect_contains(bx, by, rx, ry, rw, rh, px, py));
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C334`: `UiButton::is_anim_playing() -> 0|1`.
+unsafe extern "C" fn ui_btn_is_anim_playing(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    let done = call(c, SPRITE_IS_DONE, 0x0204_C341, [r32(c, this + 0x14), r32(c, this + 0x1C), 0, 0]);
+    if done == 0 {
+        let mgr = r32(c, this + 0x14);
+        let idx = r32(c, this + 0x1C);
+        let active = r32(c, mgr.wrapping_add(idx.wrapping_mul(SPRITE_SLOT_STRIDE)).wrapping_add(0x24));
+        (*c).r[0] = u32::from(active != 0);
+    } else {
+        (*c).r[0] = 0;
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C35C`: `UiButtonGroup` constructor.
+unsafe extern "C" fn ui_group_ctor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    w32(c, this, VTABLE_UI_GROUP);
+    w32(c, this + 0x08, 0);
+    w32(c, this + 0x0C, 0);
+    call(c, UI_GROUP_SET_POS, 0x0204_C371, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C378`: `UiButtonGroup` non-deleting destructor.
+unsafe extern "C" fn ui_group_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    w32(c, this, VTABLE_UI_GROUP);
+    call(c, UI_GROUP_CLEAR, 0x0204_C385, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C38C`: `UiButtonGroup` deleting destructor.
+unsafe extern "C" fn ui_group_del_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    w32(c, this, VTABLE_UI_GROUP);
+    call(c, UI_GROUP_CLEAR, 0x0204_C399, [this, 0, 0, 0]);
+    call(c, OPERATOR_DELETE, 0x0204_C39F, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C3A8`: `UiButtonGroup::create(mgr, res_id, desc_array, count)`.
+unsafe extern "C" fn ui_group_create(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let mgr = (*c).r[1];
+    let res_id = (*c).r[2];
+    let mut desc = (*c).r[3];
+    let count = r32(c, (*c).r[13]) as i32; // 5th arg on caller's stack
+    (*c).r[13] = (*c).r[13].wrapping_sub(16);
+    let sp = (*c).r[13];
+    call(c, UI_GROUP_CLEAR, 0x0204_C3B9, [this, 0, 0, 0]);
+    w32(c, this + 0x08, count as u32);
+    w32(c, sp, UI_ELEM_DTOR); // 5th arg for __vec_new
+    let elems = call(c, VEC_NEW, 0x0204_C3CB, [count as u32, UI_ELEM_STRIDE, 8, UI_ELEM_CTOR]);
+    w32(c, this + 0x0C, elems);
+    let n = r32(c, this + 0x08) as i32;
+    if n > 0 {
+        for i in 0..n {
+            let off = (i as u32).wrapping_mul(UI_ELEM_STRIDE);
+            let elem = r32(c, this + 0x0C).wrapping_add(off);
+            call(c, UI_BTN_INIT, 0x0204_C3E5, [elem, mgr, res_id, desc]);
+            let elem = r32(c, this + 0x0C).wrapping_add(off);
+            call(c, UI_BTN_GET_POS, 0x0204_C3F3, [elem, sp + 8, sp + 10, 0]);
+            let elem = r32(c, this + 0x0C).wrapping_add(off);
+            w16(c, elem + 0x30, r16(c, sp + 8));
+            w16(c, elem + 0x32, r16(c, sp + 10));
+            desc = desc.wrapping_add(UI_DESC_STRIDE);
+            if i + 1 < n {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(16);
+    ret(c, lr);
+}
+
+/// `0x0204C41C`: `UiButtonElem` constructor (subclass of `UiButton` with base `(x, y)` at `+0x30`).
+unsafe extern "C" fn ui_elem_ctor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    call(c, UI_BTN_CTOR, 0x0204_C425, [this, 0, 0, 0]);
+    w32(c, this, VTABLE_UI_ELEM);
+    w16(c, this + 0x30, 0);
+    w16(c, this + 0x32, 0);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C438`: `UiButtonElem` destructor.
+unsafe extern "C" fn ui_elem_dtor(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    call(c, UI_BTN_DTOR2, 0x0204_C441, [this, 0, 0, 0]);
+    (*c).r[0] = this;
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C444`: `UiButtonGroup::clear`.
+unsafe extern "C" fn ui_group_clear(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    let elems = r32(c, this + 0x0C);
+    call(c, VEC_DELETE, 0x0204_C455, [elems, UI_ELEM_STRIDE, 8, UI_ELEM_DTOR]);
+    w32(c, this + 0x0C, 0);
+    w32(c, this + 0x08, 0);
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C460`: `UiButtonGroup::update(pad)`.
+unsafe extern "C" fn ui_group_update(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    let pad = (*c).r[1];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    let mut i = 0i32;
+    while i < r32(c, this + 0x08) as i32 {
+        let elem = r32(c, this + 0x0C).wrapping_add((i as u32).wrapping_mul(UI_ELEM_STRIDE));
+        call(c, UI_BTN_UPDATE, 0x0204_C47B, [elem, pad, 0, 0]);
+        i += 1;
+        if i < r32(c, this + 0x08) as i32 {
+            crate::nativechar::spend(c, 1);
+        }
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C488`: `UiButtonGroup::set_pos(x, y)`.
+unsafe extern "C" fn ui_group_set_pos(c: *mut Cpu) {
+    let this = (*c).r[0];
+    w16(c, this + 0x04, (*c).r[1]);
+    w16(c, this + 0x06, (*c).r[2]);
+    // Tail-call `0x0204C494` (`bx r3`, no ARM_POLL).
+    crate::call(&mut *c, UI_GROUP_SYNC_POS);
+}
+
+/// `0x0204C494`: `UiButtonGroup::sync_pos` — offset every child button by group `(x, y)`.
+unsafe extern "C" fn ui_group_sync_pos(c: *mut Cpu) {
+    let lr = (*c).r[14];
+    let this = (*c).r[0];
+    (*c).r[13] = (*c).r[13].wrapping_sub(8);
+    if r32(c, this + 0x0C) != 0 {
+        let mut i = 0i32;
+        while i < r32(c, this + 0x08) as i32 {
+            let off = (i as u32).wrapping_mul(UI_ELEM_STRIDE);
+            let base = r32(c, this + 0x0C);
+            let elem = base.wrapping_add(off);
+            let sum = call(c, VEC2_I16_ADD, 0x0204_C4BD, [this + 4, elem + 0x30, 0, 0]);
+            let sx = (sum & 0xFFFF) as i16 as i32 as u32;
+            let sy = (sum >> 16) as i16 as i32 as u32;
+            call(c, UI_BTN_SET_POS, 0x0204_C4DB, [elem, sx, sy, 0]);
+            i += 1;
+            if i < r32(c, this + 0x08) as i32 {
+                crate::nativechar::spend(c, 1);
+            }
+        }
+    }
+    (*c).r[13] = (*c).r[13].wrapping_add(8);
+    ret(c, lr);
+}
+
+/// `0x0204C4E8`: `UiButtonGroup::get(idx) -> *mut UiButtonElem | null`.
+unsafe extern "C" fn ui_group_get(c: *mut Cpu) {
+    let this = (*c).r[0];
+    let idx = (*c).r[1] as i32;
+    let elems = r32(c, this + 0x0C);
+    (*c).r[0] = if elems != 0 && idx >= 0 && idx < r32(c, this + 0x08) as i32 { elems.wrapping_add((idx as u32).wrapping_mul(UI_ELEM_STRIDE)) } else { 0 };
+    ret(c, (*c).r[14]);
+}
+
 const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("mode_mgr_init", MODE_MGR_INIT, mode_mgr_init),
     ("mode_mgr_tick", MODE_MGR_TICK, mode_mgr_tick),
@@ -801,6 +1483,41 @@ const ALL: &[(&str, u32, unsafe extern "C" fn(*mut Cpu))] = &[
     ("task_set_user", TASK_SET_USER, task_set_user),
     ("task_get_user", TASK_GET_USER, task_get_user),
     ("task_mgr_flag", TASK_MGR_FLAG, task_mgr_flag),
+    ("touch_pad_ctor", TOUCH_PAD_CTOR, touch_pad_ctor),
+    ("touch_pad_dtor", TOUCH_PAD_DTOR, touch_pad_dtor),
+    ("touch_pad_del_dtor", TOUCH_PAD_DEL_DTOR, touch_pad_del_dtor),
+    ("touch_pad_update", TOUCH_PAD_UPDATE, touch_pad_update),
+    ("touch_drag_ctor", TOUCH_DRAG_CTOR, touch_drag_ctor),
+    ("touch_drag_update", TOUCH_DRAG_UPDATE, touch_drag_update),
+    ("touch_drag_del_dtor", TOUCH_DRAG_DEL_DTOR, touch_drag_del_dtor),
+    ("touch_drag_dtor", TOUCH_DRAG_DTOR, touch_drag_dtor),
+    ("ui_btn_ctor", UI_BTN_CTOR, ui_btn_ctor),
+    ("ui_btn_ctor2", UI_BTN_CTOR2, ui_btn_ctor2),
+    ("ui_btn_dtor", UI_BTN_DTOR, ui_btn_dtor),
+    ("ui_btn_del_dtor", UI_BTN_DEL_DTOR, ui_btn_del_dtor),
+    ("ui_btn_dtor2", UI_BTN_DTOR2, ui_btn_dtor2),
+    ("ui_btn_init", UI_BTN_INIT, ui_btn_init),
+    ("ui_btn_update", UI_BTN_UPDATE, ui_btn_update),
+    ("ui_btn_set_state_0", UI_BTN_SET_STATE_0, ui_btn_set_state_0),
+    ("ui_btn_set_state_1", UI_BTN_SET_STATE_1, ui_btn_set_state_1),
+    ("ui_btn_set_state_2", UI_BTN_SET_STATE_2, ui_btn_set_state_2),
+    ("ui_btn_set_state_3", UI_BTN_SET_STATE_3, ui_btn_set_state_3),
+    ("ui_btn_set_pos", UI_BTN_SET_POS, ui_btn_set_pos),
+    ("ui_btn_get_pos", UI_BTN_GET_POS, ui_btn_get_pos),
+    ("ui_btn_set_visible", UI_BTN_SET_VISIBLE, ui_btn_set_visible),
+    ("ui_btn_hit_test", UI_BTN_HIT_TEST, ui_btn_hit_test),
+    ("ui_btn_is_anim_playing", UI_BTN_IS_ANIM_PLAYING, ui_btn_is_anim_playing),
+    ("ui_group_ctor", UI_GROUP_CTOR, ui_group_ctor),
+    ("ui_group_dtor", UI_GROUP_DTOR, ui_group_dtor),
+    ("ui_group_del_dtor", UI_GROUP_DEL_DTOR, ui_group_del_dtor),
+    ("ui_group_create", UI_GROUP_CREATE, ui_group_create),
+    ("ui_elem_ctor", UI_ELEM_CTOR, ui_elem_ctor),
+    ("ui_elem_dtor", UI_ELEM_DTOR, ui_elem_dtor),
+    ("ui_group_clear", UI_GROUP_CLEAR, ui_group_clear),
+    ("ui_group_update", UI_GROUP_UPDATE, ui_group_update),
+    ("ui_group_set_pos", UI_GROUP_SET_POS, ui_group_set_pos),
+    ("ui_group_sync_pos", UI_GROUP_SYNC_POS, ui_group_sync_pos),
+    ("ui_group_get", UI_GROUP_GET, ui_group_get),
 ];
 
 /// Whether `SUNPETAL_NATIVE_UI` (or the `SUNPETAL_NATIVE` umbrella) requests any UI hooks.
@@ -860,6 +1577,24 @@ mod tests {
             assert!(addrs.insert(addr), "duplicate hook addr: {addr:#x}");
             assert_eq!(addr & 1, 1, "expected Thumb key for {name}: {addr:#x}");
         }
-        assert_eq!(ALL.len(), 34);
+        assert_eq!(ALL.len(), 69);
+    }
+
+    #[test]
+    fn touch_jitter_filter_respects_threshold() {
+        assert_eq!(touch_axis_step(10, 10, 2), None);
+        assert_eq!(touch_axis_step(11, 10, 2), None);
+        assert_eq!(touch_axis_step(12, 10, 2), Some(12));
+        assert_eq!(touch_axis_step(8, 10, 2), Some(8));
+        assert_eq!(touch_axis_step(5, -128, 2), Some(5));
+    }
+
+    #[test]
+    fn button_hit_rect_is_inclusive_on_edges() {
+        assert!(hit_rect_contains(10, 20, -2, 4, 30, 16, 8, 24));
+        assert!(hit_rect_contains(10, 20, -2, 4, 30, 16, 37, 39));
+        assert!(!hit_rect_contains(10, 20, -2, 4, 30, 16, 7, 24));
+        assert!(!hit_rect_contains(10, 20, -2, 4, 30, 16, 38, 24));
+        assert!(!hit_rect_contains(10, 20, -2, 4, 30, 16, 8, 40));
     }
 }
