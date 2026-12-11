@@ -1547,6 +1547,12 @@ pub fn install() -> usize {
                 n += 1;
             }
         }
+        for &(name, addr, f) in crate::nativeov4::ALL {
+            if pick.as_ref().is_none_or(|p| p.contains(&name)) {
+                m.override_overlay_fn(9, crate::nativeov4::OVERLAY_ID, addr, f);
+                n += 1;
+            }
+        }
     });
     n
 }
@@ -1582,7 +1588,10 @@ mod tests {
             assert!(addrs.insert(addr), "duplicate hook addr: {addr:#x}");
             assert_eq!(addr & 3, 0, "expected ARM key for {name}: {addr:#x}");
         }
-        assert_eq!(ALL.len() + crate::nativesave::ALL.len() + crate::nativefont::ALL.len() + crate::nativetext::ALL.len(), 154);
+        for &(name, _, _) in crate::nativeov4::ALL {
+            assert!(names.insert(name), "duplicate hook name: {name}");
+        }
+        assert_eq!(ALL.len() + crate::nativesave::ALL.len() + crate::nativefont::ALL.len() + crate::nativetext::ALL.len() + crate::nativeov4::ALL.len(), 212);
     }
 
     #[test]

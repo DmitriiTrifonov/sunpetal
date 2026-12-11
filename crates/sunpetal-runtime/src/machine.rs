@@ -191,7 +191,7 @@ struct Overlays {
     lo: u32,
     len: u32,
     fns: Vec<OvFn>,
-    cache: HashMap<u32, Option<ArmFunc>>,
+    cache: HashMap<u32, Option<(i32, ArmFunc)>>,
 }
 
 pub struct Machine {
@@ -205,6 +205,8 @@ pub struct Machine {
     pub sched: Sched,
     /// Guest functions run by host code instead (HLE of SDK routines, tests): looked up first.
     overrides: HashMap<(i32, u32), ArmFunc>,
+    /// Overlay-scoped host replacements keyed by `(cpu, overlay_id, key)`.
+    ovl_overrides: HashMap<(i32, i32, u32), ArmFunc>,
     afters: HashMap<(i32, u32), ArmFunc>,
     /// The self-test's interpreter mode: no recompiled code, callees interpreted too.
     pub interp_only: bool,
@@ -266,6 +268,7 @@ impl Machine {
             interp_only: false,
             sched: Sched::new(),
             overrides: HashMap::new(),
+            ovl_overrides: HashMap::new(),
             afters: HashMap::new(),
             active: [None, None],
             ovl: [Overlays::default(), Overlays::default()],
@@ -385,7 +388,7 @@ impl Machine {
         self.mem.read_bytes(cpu, e.base, &mut buf) && crc32(&buf, 0) == m.crcs()[i]
     }
 
-    fn overlay_fn(&mut self, cpu: i32, key: u32) -> Option<ArmFunc> {
+    fn overlay_entry(&mut self, cpu: i32, key: u32) -> Option<(i32, ArmFunc)> {
         if !self.ovl_made {
             self.make_overlays();
         }
@@ -402,13 +405,17 @@ impl Machine {
         while j < self.ovl[i].fns.len() && self.ovl[i].fns[j].key == key {
             let (m, idx) = (self.ovl[i].fns[j].module, self.ovl[i].fns[j].index);
             if self.bytes_there(cpu, m, idx) {
-                found = Some(m.funcs()[idx].func);
+                found = Some((m.overlay, m.funcs()[idx].func));
                 break;
             }
             j += 1;
         }
         self.ovl[i].cache.insert(key, found);
         found
+    }
+
+    fn overlay_fn(&mut self, cpu: i32, key: u32) -> Option<ArmFunc> {
+        self.overlay_entry(cpu, key).map(|(_, f)| f)
     }
 
     /// The recompiled function at `key` (address, bit 0 Thumb) of the active module or of
@@ -423,7 +430,11 @@ impl Machine {
         if i < f.len() && f[i].key == key {
             return Some(f[i].func);
         }
-        self.overlay_fn(cpu, key)
+        let (ovl, orig) = self.overlay_entry(cpu, key)?;
+        if let Some(f) = self.ovl_overrides.get(&(cpu, ovl, key)) {
+            return Some(*f);
+        }
+        Some(orig)
     }
 
     /// Runs `f` in place of the guest function at `key` (bit 0: Thumb) of `cpu`: it is an entry
@@ -432,6 +443,14 @@ impl Machine {
         self.overrides.insert((cpu, key), f);
         crate::services::mark_hooked(key);
         // direct calls of the recompiled code ask at the function's entry (`ARM_ENTER`)
+        unsafe { crate::services::g_arm_hooks = 1 };
+    }
+
+    /// Runs `f` in place of the guest function at `key` only while `overlay` is the one resident
+    /// in memory at `key` (disambiguates overlays that share the same load address).
+    pub fn override_overlay_fn(&mut self, cpu: i32, overlay: i32, key: u32, f: ArmFunc) {
+        self.ovl_overrides.insert((cpu, overlay, key), f);
+        crate::services::mark_hooked(key);
         unsafe { crate::services::g_arm_hooks = 1 };
     }
 
@@ -460,8 +479,16 @@ impl Machine {
     }
 
     /// The replacement of the function at `key` of `cpu`, if the host has one.
-    pub fn override_at(&self, cpu: i32, key: u32) -> Option<ArmFunc> {
-        self.overrides.get(&(cpu, key)).copied()
+    pub fn override_at(&mut self, cpu: i32, key: u32) -> Option<ArmFunc> {
+        if let Some(f) = self.overrides.get(&(cpu, key)) {
+            return Some(*f);
+        }
+        if !self.ovl_overrides.is_empty() {
+            if let Some((ovl, _)) = self.overlay_entry(cpu, key) {
+                return self.ovl_overrides.get(&(cpu, ovl, key)).copied();
+            }
+        }
+        None
     }
 
     /// A return that went to a landing: a saved context was loaded.

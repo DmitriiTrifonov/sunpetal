@@ -23,6 +23,7 @@ pub mod nativefx;
 pub mod nativeinput;
 pub mod nativeload;
 pub mod nativemath;
+pub mod nativeov4;
 pub mod nativeroom;
 pub mod nativesave;
 pub mod nativesound;

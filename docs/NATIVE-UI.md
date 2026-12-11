@@ -1,6 +1,6 @@
 # Нативный интерфейс, режимы и оверлеи (K-231, Э8)
 
-Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`.
+Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`, `nativeov4.rs`.
 
 ## Э8.1 Разведка меню, чемодана, головоломок и режимов игры (2026-12-08)
 
@@ -88,3 +88,18 @@
 - Прицельные прогоны (`C01_01` × 3 000 кадров, титул + меню `Request`, чемодан `C02_01` с тапами) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM.
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, 191 + 155 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
+
+## Э8.5 Поддержка `overlay_id` в `override_fn` и оверлей `arm9_ov4` (2026-12-11)
+
+- **Оверлейные перехваты (`crates/sunpetal-runtime/src/machine.rs`, `services.rs`):** кэш оверлеев `Overlays::cache` хранит `(overlay_id, ArmFunc)` по проверке CRC байтов в памяти (`overlay_entry`), добавлен `Machine::override_overlay_fn(cpu, overlay, key, f)` и таблица `ovl_overrides: HashMap<(i32, i32, u32), ArmFunc>`; `lookup` и `override_at` различают оверлеи, разделяющие базовый адрес `0x020A0520`, без влияния на другие оверлеи (`ov1`, `ov3`, `ov5`, `ov6`).
+- **Оверлей `arm9_ov4` (`crates/sunpetal-runtime/src/nativeov4.rs`, 1 982 строки, 58 Thumb-функций `0x020A0520..0x020A1D28`, подключается в `nativeui::install()` через `override_overlay_fn(9, 4, ...)`):**
+  - Корневая задача игрового мира (`ov4_world_init`/`fini`/`tick`: 3D-тик мира, `GX_SetClearColor`, переключение sub-screen, открытие паузы/меню).
+  - Нижний HUD (`ov4_hud_send_cmd`/`init`/`fini`/`tick`/`process_cmd`/`load_bg`, деструкторы): виртуальный стик (`ov4_stick_update`/`get_dir`/`calc_delta`), два круга действия (`ov4_ring_a_*`, `ov4_ring_b_*`), значок/счётчик (`ov4_badge_*`), шагомер и аниматор подпалитры (`ov4_pal_fade_*`, `ov4_pal_elem_*` — единственный HW-доступ `ov4` в `0x05000400`, чистый `lerp_rgb555`).
+  - Экран ожидания/продолжения (`ov4_wait_init`/`fini`/`tick`/`step_idle`/`step_fade`/`step_done`) и диспетчер подзадач (`ov4_subtask_init`/`fini`).
+- Итого под `SUNPETAL_NATIVE_UI=1`: 7 205 строк, **212 перехватов** (154 в основном `arm9` + 58 в `arm9_ov4`).
+
+**КТ (авто, 2026-12-11):**
+- Юнит-тесты `nativeov4::tests` (2/2: `ov4_hook_table_has_58_unique_thumb_entries`, `lerp_rgb555_matches_endpoints_and_midpoint`) и `nativeui::tests` (4/4, уникальность всех 212 ключей).
+- Прицельные прогоны (`C01_01` × 3 000 кадров; титул + меню `Request` `ov6→ov3`; свободная ходьба `C02_01` с тапами по стику и чемоданом `ov4→ov1`) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM (проверяет и `ov4`, и изоляцию от `ov1`/`ov3`).
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, юнит-тесты, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).

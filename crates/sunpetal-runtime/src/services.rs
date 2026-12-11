@@ -346,7 +346,11 @@ pub unsafe extern "C" fn arm_trace_enter(c: *mut Cpu, key: u32) -> c_int {
         // run-then-hook: the body (the host's replacement, if any) goes first; its own entry check is let through by
         // `IN_AFTER`
         if IN_AFTER != key {
-            let found = machine(|m| m.after_at((*c).cpu, key).zip(m.override_at((*c).cpu, key).or_else(|| m.original_fn((*c).cpu, key))));
+            let found = machine(|m| {
+                let post = m.after_at((*c).cpu, key)?;
+                let orig = m.override_at((*c).cpu, key).or_else(|| m.original_fn((*c).cpu, key))?;
+                Some((post, orig))
+            });
             if let Some((post, orig)) = found {
                 let (outer, outer_args) = (IN_AFTER, AFTER_ENTRY);
                 let args = [(*c).r[0], (*c).r[1], (*c).r[2], (*c).r[3]];
