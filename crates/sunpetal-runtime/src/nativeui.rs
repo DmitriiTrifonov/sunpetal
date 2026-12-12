@@ -1547,9 +1547,27 @@ pub fn install() -> usize {
                 n += 1;
             }
         }
+        for &(name, addr, f) in crate::nativeov3::ALL {
+            if pick.as_ref().is_none_or(|p| p.contains(&name)) {
+                m.override_overlay_fn(9, crate::nativeov3::OVERLAY_ID, addr, f);
+                n += 1;
+            }
+        }
         for &(name, addr, f) in crate::nativeov4::ALL {
             if pick.as_ref().is_none_or(|p| p.contains(&name)) {
                 m.override_overlay_fn(9, crate::nativeov4::OVERLAY_ID, addr, f);
+                n += 1;
+            }
+        }
+        for &(name, addr, f) in crate::nativeov5::ALL {
+            if pick.as_ref().is_none_or(|p| p.contains(&name)) {
+                m.override_overlay_fn(9, crate::nativeov5::OVERLAY_ID, addr, f);
+                n += 1;
+            }
+        }
+        for &(name, addr, f) in crate::nativeov6::ALL {
+            if pick.as_ref().is_none_or(|p| p.contains(&name)) {
+                m.override_overlay_fn(9, crate::nativeov6::OVERLAY_ID, addr, f);
                 n += 1;
             }
         }
@@ -1588,10 +1606,20 @@ mod tests {
             assert!(addrs.insert(addr), "duplicate hook addr: {addr:#x}");
             assert_eq!(addr & 3, 0, "expected ARM key for {name}: {addr:#x}");
         }
-        for &(name, _, _) in crate::nativeov4::ALL {
+        for &(name, _, _) in crate::nativeov3::ALL.iter().chain(crate::nativeov4::ALL.iter()).chain(crate::nativeov5::ALL.iter()).chain(crate::nativeov6::ALL.iter()) {
             assert!(names.insert(name), "duplicate hook name: {name}");
         }
-        assert_eq!(ALL.len() + crate::nativesave::ALL.len() + crate::nativefont::ALL.len() + crate::nativetext::ALL.len() + crate::nativeov4::ALL.len(), 212);
+        assert_eq!(
+            ALL.len()
+                + crate::nativesave::ALL.len()
+                + crate::nativefont::ALL.len()
+                + crate::nativetext::ALL.len()
+                + crate::nativeov3::ALL.len()
+                + crate::nativeov4::ALL.len()
+                + crate::nativeov5::ALL.len()
+                + crate::nativeov6::ALL.len(),
+            376
+        );
     }
 
     #[test]

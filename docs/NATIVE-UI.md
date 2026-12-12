@@ -1,6 +1,6 @@
 # Нативный интерфейс, режимы и оверлеи (K-231, Э8)
 
-Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`, `nativeov4.rs`.
+Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`, `nativeov3.rs`, `nativeov4.rs`, `nativeov5.rs`, `nativeov6.rs`.
 
 ## Э8.1 Разведка меню, чемодана, головоломок и режимов игры (2026-12-08)
 
@@ -103,3 +103,16 @@
 - Прицельные прогоны (`C01_01` × 3 000 кадров; титул + меню `Request` `ov6→ov3`; свободная ходьба `C02_01` с тапами по стику и чемоданом `ov4→ov1`) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM (проверяет и `ov4`, и изоляцию от `ov1`/`ov3`).
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, юнит-тесты, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
+
+## Э8.6 Оверлеи `arm9_ov5`, `arm9_ov6` и `arm9_ov3` (2026-12-12)
+
+Добавлены три оверлейных модуля под общим флагом `SUNPETAL_NATIVE_UI=1` (подключаются в `nativeui::install()` через `Machine::override_overlay_fn(9, ov_id, ...)`, итого 34 587 строк, **376 перехватов**: 154 в основном `arm9` + 222 в оверлеях `ov3`/`ov4`/`ov5`/`ov6`):
+- **`crates/sunpetal-runtime/src/nativeov5.rs`** (316 строк, 7 Thumb-функций `0x020A0520..0x020A0864`, `mode 5`): инициализация HW/VRAM/3D/sub-экрана и цикл проигрывателя видеороликов (`ov5_hw_init`, `ov5_vram_clear`, `ov5_gfx_setup`, `ov5_sub_setup`, `ov5_movie_init`, `ov5_movie_fini`, `ov5_movie_tick` → `request_mode(7, 1)`).
+- **`crates/sunpetal-runtime/src/nativeov6.rs`** (870 строк, 15 Thumb-функций `0x020A0520..0x020A1050`, `mode 1`): Boot, выделение 3 буферов сохранения и проверка картриджа/слотов (`ov6_step_check_save`), загрузка 13 BG-файлов (`ov6_step_load_res`), логотипы с пропуском (`ov6_step_logos`), интро-ролик (`ov6_step_movie`), заставка (`ov6_step_splash`), плавные фейды (`ov6_fade_in`/`ov6_fade_out`) и переход в `mode 7` (титул) или `mode 2` (мир).
+- **`crates/sunpetal-runtime/src/nativeov3.rs`** (26 168 строк, 142 Thumb-функции `0x020A0520..0x020A4778`, `modes 7, 8`): титульный экран, главное меню, меню запросов `Request`, экраны загрузки/копирования/удаления сохранений, опции и сообщения об ошибках картриджа.
+
+**КТ (авто, 2026-12-12):**
+- Юнит-тесты `nativeov3::tests` (1/1, 142 записи), `nativeov5::tests` (1/1, 7 записей), `nativeov6::tests` (1/1, 15 записей) и `nativeui::tests` (4/4, уникальность всех 376 ключей).
+- Прицельные прогоны (`boot_title_req`: Boot `ov6` → титул `ov3` → главное меню → `Request` `ov3`, 7 сегментов; `goto C01_01` × 3 000 кадров; `C02_01` ходьба + тапы + чемодан `ov4`→`ov1`) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`, включает `goto` через `ov6`→`ov3`→`ov4`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, 155 + 196 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
