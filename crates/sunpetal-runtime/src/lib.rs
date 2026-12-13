@@ -23,6 +23,7 @@ pub mod nativefx;
 pub mod nativeinput;
 pub mod nativeload;
 pub mod nativemath;
+pub mod nativeov1;
 pub mod nativeov3;
 pub mod nativeov4;
 pub mod nativeov5;

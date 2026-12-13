@@ -1,6 +1,6 @@
 # Нативный интерфейс, режимы и оверлеи (K-231, Э8)
 
-Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`, `nativeov3.rs`, `nativeov4.rs`, `nativeov5.rs`, `nativeov6.rs`.
+Флаг `SUNPETAL_NATIVE_UI=1` (входит в зонтик `SUNPETAL_NATIVE=1`) или список ключей через запятую для бисекции. Код: `crates/sunpetal-runtime/src/nativeui.rs`, `nativesave.rs`, `nativefont.rs`, `nativetext.rs`, `nativeov1/`, `nativeov3.rs`, `nativeov4.rs`, `nativeov5.rs`, `nativeov6.rs`.
 
 ## Э8.1 Разведка меню, чемодана, головоломок и режимов игры (2026-12-08)
 
@@ -116,3 +116,16 @@
 - Прицельные прогоны (`boot_title_req`: Boot `ov6` → титул `ov3` → главное меню → `Request` `ov3`, 7 сегментов; `goto C01_01` × 3 000 кадров; `C02_01` ходьба + тапы + чемодан `ov4`→`ov1`) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM.
 - Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`, включает `goto` через `ov6`→`ov3`→`ov4`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
 - `tools/verify.sh` зелёный (сборка workspace, 155 + 196 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
+
+## Э8.7 Оверлей `arm9_ov1` (2026-12-13)
+
+Добавлен последний оверлейный модуль ARM9 под флагом `SUNPETAL_NATIVE_UI=1` (подключается в `nativeui::install()` через `Machine::override_overlay_fn(9, 1, ...)`, итого 104 986 строк, **816 перехватов**: 154 в основном `arm9` + 662 во всех 5 оверлеях `ov1`/`ov3`/`ov4`/`ov5`/`ov6`):
+- **`crates/sunpetal-runtime/src/nativeov1/`** (`mod.rs` + `part0.rs`..`part2.rs`, 70 386 строк, 440 Thumb-функций `0x020A0520..=0x020B0B18`, `mode 3`, точка входа `0x020B0B70`): чемодан, устройство Катарины, головоломки, Guide Book, Lost & Found, одежда и сохранение Эдо (конечный автомат `0x020A089C` из 20 состояний `0..=0x13`). Добавлены точные сдвиги с переносом (`arm_lsl_c`/`arm_lsr_c`/`arm_asr_c`).
+
+**КТ (авто, 2026-12-13):**
+- Юнит-тесты `nativeov1::tests` (2/2: 440 уникальных Thumb-ключей, семантика `arm_*_c`) и `nativeui::tests` (4/4, уникальность всех 816 ключей).
+- Прицельные прогоны (`suitcase_ov1`, `suitcase_touch_ov1`, `suitcase_submenus` — вход из `ov4` в чемодан `ov1`, вкладки/подменю/тапы и возврат в мир; `boot_title_req` `ov6`→`ov3`; `goto C01_01` × 3 000 кадров) — `SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` бит-в-бит равны ARM.
+- Полный слепой прогон 19 сцен × 30 000 кадров (`SUNPETAL_NATIVE_UI=1` и `SUNPETAL_NATIVE=1` против эталонов `build/nat_all/*.arm.tsv`): **19/19 равны ARM** в обоих прогонах (570 000 кадров × 2, 0 расхождений).
+- `tools/verify.sh` зелёный (сборка workspace, 155 + 198 юнит-тестов, `gpu`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`).
+
+Все автономные шаги **Э8.1–Э8.7** закрыты; осталась ручная проверка **Э8.8**.
