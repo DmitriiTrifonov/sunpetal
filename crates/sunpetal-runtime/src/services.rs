@@ -227,6 +227,9 @@ pub fn counters() -> (u64, u64, u64) {
 #[no_mangle]
 pub unsafe extern "C" fn arm_call(c: *mut Cpu, key: u32) {
     CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if g_arm_hooks != 0 && maybe_hooked(key) && IN_PASS != key && arm_trace_enter(c, key) != 0 {
+        return;
+    }
     match machine(|m| m.lookup((*c).cpu, key)) {
         Some(f) => f(c),
         None => crate::interp::interpret(&mut *c, key),
@@ -238,6 +241,9 @@ pub unsafe extern "C" fn arm_call(c: *mut Cpu, key: u32) {
 /// by the caller's ARM_RET.
 #[no_mangle]
 pub unsafe extern "C" fn arm_jump(c: *mut Cpu, key: u32) {
+    if g_arm_hooks != 0 && maybe_hooked(key) && IN_PASS != key && arm_trace_enter(c, key) != 0 {
+        return;
+    }
     match machine(|m| m.lookup((*c).cpu, key)) {
         Some(f) => f(c),
         None => (*c).pc = key,
@@ -348,10 +354,17 @@ pub unsafe extern "C" fn arm_trace_enter(c: *mut Cpu, key: u32) -> c_int {
         if IN_AFTER != key {
             let found = machine(|m| {
                 let post = m.after_at((*c).cpu, key)?;
-                let orig = m.override_at((*c).cpu, key).or_else(|| m.original_fn((*c).cpu, key))?;
-                Some((post, orig))
+                if let Some(orig) = m.override_at((*c).cpu, key) {
+                    Some((post, orig, true))
+                } else {
+                    Some((post, m.original_fn((*c).cpu, key)?, false))
+                }
             });
-            if let Some((post, orig)) = found {
+            if let Some((post, orig, _is_override)) = found {
+                #[cfg(feature = "debug-tools")]
+                if _is_override && g_arm_trace != 0 {
+                    crate::nds::debug::on_enter(&mut *c, key);
+                }
                 let (outer, outer_args) = (IN_AFTER, AFTER_ENTRY);
                 let args = [(*c).r[0], (*c).r[1], (*c).r[2], (*c).r[3]];
                 IN_AFTER = key;
@@ -364,6 +377,10 @@ pub unsafe extern "C" fn arm_trace_enter(c: *mut Cpu, key: u32) -> c_int {
             }
         }
         if let Some(f) = machine(|m| m.override_at((*c).cpu, key)) {
+            #[cfg(feature = "debug-tools")]
+            if g_arm_trace != 0 {
+                crate::nds::debug::on_enter(&mut *c, key);
+            }
             f(c);
             return 1;
         }

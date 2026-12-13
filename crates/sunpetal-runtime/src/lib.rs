@@ -11,6 +11,7 @@ pub mod dialogue;
 pub mod evn;
 pub mod interp;
 pub mod machine;
+pub mod nativearm9;
 pub mod nativecam;
 pub mod nativecamera;
 pub mod nativechar;

@@ -527,6 +527,9 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     if crate::nativeui::enabled() {
         note(&format!("native ui/modes/tasks: {} handlers", crate::nativeui::install()));
     }
+    if crate::nativearm9::enabled() {
+        note(&format!("native arm9 game: {} handlers", crate::nativearm9::install()));
+    }
     if crate::nativedraw::wanted() {
         crate::nativedraw::install();
         note("native dialogue draw: glyph blit");
