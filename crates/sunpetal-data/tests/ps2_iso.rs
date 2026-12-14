@@ -722,3 +722,100 @@ fn poses_match_the_runtime_probes() {
     assert_eq!((pairs, frames), (8, 338));
     assert!(worst[1] < 1e-6 && worst[0] > 1e-3 && worst[2] < 1e-4);
 }
+
+#[test]
+fn vab_banks_match_the_export_wavs_by_sha1() {
+    use sunpetal_data::ps2::{lf, sha1::sha1_hex, vab};
+    let (Some(iso_path), Some(export)) = (env("SUNPETAL_PS2_ISO"), env("SUNPETAL_PS2_EXPORT")) else {
+        return;
+    };
+    let mut iso = Iso::open(File::open(iso_path).unwrap()).unwrap();
+    let mut files = std::collections::HashMap::new();
+    let gdb_path = load_file(&mut iso, &mut files, "GDB.BIN");
+    let wat_path = load_file(&mut iso, &mut files, "WAT.BIN");
+    let gdb_raw = &files[&gdb_path];
+    let wat_raw = &files[&wat_path];
+    let gdb_arch = lf::parse(gdb_raw).unwrap();
+    let wat_arch = lf::parse(wat_raw).unwrap();
+    let gdb_banks = vab::parse_lf_banks(gdb_raw).unwrap();
+    let wat_banks = vab::parse_lf_banks(wat_raw).unwrap();
+    assert_eq!(gdb_banks.len(), 36);
+    assert_eq!(wat_banks.len(), 2);
+
+    let tsv = std::fs::read_to_string(export.join("audio/vab.tsv")).unwrap();
+    let mut wav_checked = 0usize;
+    let mut bad = Vec::new();
+    for line in tsv.lines().skip(1) {
+        let c: Vec<&str> = line.split('\t').collect();
+        let bank_id: usize = c[1].parse().unwrap();
+        let (vab_bank, vb) = if c[0] == "GDB.BIN" {
+            let (ref b, _, vb_idx) = gdb_banks[bank_id];
+            (b, gdb_arch.data(gdb_raw, vb_idx).unwrap())
+        } else {
+            let (ref b, _, vb_idx) = wat_banks[bank_id - 36];
+            (b, wat_arch.data(wat_raw, vb_idx).unwrap())
+        };
+        assert_eq!(vab_bank.header.nprog as usize, c[2].parse::<usize>().unwrap());
+        assert_eq!(vab_bank.header.ntone as usize, c[3].parse::<usize>().unwrap());
+        assert_eq!(vab_bank.header.nvag as usize, c[4].parse::<usize>().unwrap());
+        assert_eq!(vab_bank.used_tones().count(), c[5].parse::<usize>().unwrap());
+        assert_eq!(vb.len(), c[6].parse::<usize>().unwrap());
+
+        for tone in vab_bank.used_tones() {
+            let vag = vab_bank.vag_bytes(vb, tone.vag).unwrap();
+            let pcm = vab::decode_vag(vag);
+            let wav = vab::encode_wav_mono(&pcm, vab::SAMPLE_RATE);
+            let ref_path = export.join(format!("audio/vab/{bank_id}/tone_{:03}.wav", tone.index));
+            let want = std::fs::read(&ref_path).unwrap();
+            if sha1_hex(&wav) != sha1_hex(&want) {
+                bad.push(format!("bank {bank_id} tone {:03} (len {} vs {})", tone.index, wav.len(), want.len()));
+            }
+            wav_checked += 1;
+        }
+    }
+    eprintln!("VAB checked: 38 banks, {wav_checked} WAVs, {} mismatches", bad.len());
+    assert!(bad.is_empty(), "VAB WAV SHA-1 mismatches: {:?}", &bad[..bad.len().min(10)]);
+    assert_eq!(wav_checked, 671);
+}
+
+#[test]
+fn pcm_tracks_match_the_export_table_and_decode_non_silent() {
+    use sunpetal_data::ps2::pcm;
+    let (Some(iso_path), Some(export)) = (env("SUNPETAL_PS2_ISO"), env("SUNPETAL_PS2_EXPORT")) else {
+        return;
+    };
+    let mut iso = Iso::open(File::open(iso_path).unwrap()).unwrap();
+    let mut by_file = std::collections::HashMap::new();
+    for name in ["PCM0.BIN", "PCM1.BIN", "PCM2.BIN"] {
+        let tracks = pcm::read_tracks(&mut iso, &format!("DATA/{name}")).unwrap();
+        by_file.insert(name.to_string(), tracks);
+    }
+    assert_eq!(by_file["PCM0.BIN"].len(), 32);
+    assert_eq!(by_file["PCM1.BIN"].len(), 32);
+    assert_eq!(by_file["PCM2.BIN"].len(), 24);
+
+    let tsv = std::fs::read_to_string(export.join("audio/pcm.tsv")).unwrap();
+    let mut count = 0usize;
+    for line in tsv.lines().skip(1) {
+        let c: Vec<&str> = line.split('\t').collect();
+        let idx: usize = c[1].parse().unwrap();
+        let tr = &by_file[c[0]][idx];
+        assert_eq!(tr.file_offset, c[2].parse::<u64>().unwrap());
+        assert_eq!(tr.lba, c[3].parse::<u32>().unwrap());
+        assert_eq!(tr.size, c[4].parse::<u32>().unwrap());
+        assert_eq!(tr.id, c[5].parse::<u32>().unwrap());
+        assert!((tr.seconds() - c[6].parse::<f64>().unwrap()).abs() < 0.06);
+        count += 1;
+    }
+    assert_eq!(count, 88);
+
+    // Decode 64 KiB from PCM0#0 (start) and PCM2#0 (at +5s past fade-in) and verify non-silent audio
+    for (file, idx, skip_sectors) in [("PCM0.BIN", 0usize, 0u32), ("PCM2.BIN", 0usize, 512u32)] {
+        let tr = &by_file[file][idx];
+        let raw = iso.read(tr.lba + skip_sectors, 65_536).unwrap();
+        let samples = pcm::deinterleave_adma(&raw);
+        assert_eq!(samples.len(), 32_768);
+        let rms = (samples.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / samples.len() as f64).sqrt();
+        assert!(rms > 100.0, "{file}#{idx} unexpectedly quiet: rms={rms}");
+    }
+}
