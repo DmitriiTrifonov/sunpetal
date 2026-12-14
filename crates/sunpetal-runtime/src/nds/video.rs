@@ -282,7 +282,7 @@ impl Nds {
         self.gx = super::gx::Gx::new();
         self.gx.set_wide(self.wide);
         self.pending3d = None;
-        self.frame3d = vec![0; 256 * 192];
+        self.frame3d = std::sync::Arc::new(vec![0; 256 * 192]);
         self.frame3d_wide = 0;
         self.frame3d_scale = 1;
         self.gpu2d_line(0);

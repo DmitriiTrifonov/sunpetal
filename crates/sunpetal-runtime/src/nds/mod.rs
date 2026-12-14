@@ -187,8 +187,8 @@ pub struct Nds {
     texpack: texpack::TexPack,
     /// The packs set aside while the game's own pictures show (`set_originals`): the texture pack and the 2D pack.
     stash: Option<(std::sync::Arc<texpack::Pack>, Option<std::sync::Arc<pack2d::Pack2d>>)>,
-    /// The 3D picture the rendering engine drew last, 256x192 (`render3d`).
-    frame3d: Vec<u32>,
+    /// The 3D picture the rendering engine drew last, 256x192 (`render3d`), shared with off-thread frame snapshots.
+    frame3d: std::sync::Arc<Vec<u32>>,
     /// The 3D frame started and not yet finished (`settle_3d`).
     pending3d: Option<gx::Pending3d>,
     /// Pixels the 3D picture has on each side beyond the 256 (a widened view, `set_wide`).
@@ -278,7 +278,7 @@ impl Nds {
             snd: sound::Sound::new(),
             texpack: texpack::TexPack::new(),
             stash: None,
-            frame3d: vec![0; 256 * 192],
+            frame3d: std::sync::Arc::new(vec![0; 256 * 192]),
             pending3d: None,
             frame3d_wide: 0,
             wide: 0,
@@ -1278,6 +1278,13 @@ pub fn set_pipeline(on: bool) {
 /// Reads the 3D frame in flight, if any (for what must see the picture of this very frame).
 pub fn settle() {
     nds(|d| d.settle_3d());
+}
+
+pub use gpu2d::FrameSnapshot;
+
+/// Captures the current rendered frame's buffers so RGBA composition can run off the machine's thread.
+pub fn frame_snapshot() -> FrameSnapshot {
+    nds(|n| n.frame_snapshot())
 }
 
 /// Both screens as RGBA at the current scale, the upper first: 2 x (256 x n) x (192 x n) x 4 bytes.

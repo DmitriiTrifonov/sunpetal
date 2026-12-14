@@ -1024,19 +1024,102 @@ impl Nds {
             }
         }
     }
+}
 
-    /// Lays the pack's pictures over `rgb` (the two screens, `CH` bytes a pixel, `s` times the DS's size).
-    /// With `wide` (each side, DS pixels) `rgb` is the widened upper screen alone, (256 + 2 * each side) x `s`
+/// Borrowed view of one DS frame's buffers and registers for RGBA composition.
+struct FrameRef<'a> {
+    a_top: bool,
+    a_has_3d: bool,
+    frame3d_scale: usize,
+    frame3d_wide: usize,
+    frame3d: &'a [u32],
+    px: &'a [u32],
+    top: &'a [u8],
+    topobj: &'a [u16],
+    layers_placed: &'a [(usize, usize, std::sync::Arc<super::pack2d::Img>)],
+    placed: &'a [Placed],
+    fade: [(u32, u32); 2],
+    bgprio: [[u8; 4]; 2],
+}
+
+/// Self-contained snapshot of one rendered DS frame so picture composition can run off the machine's thread.
+pub struct FrameSnapshot {
+    scale: usize,
+    a_top: bool,
+    a_has_3d: bool,
+    frame3d_scale: usize,
+    frame3d_wide: usize,
+    frame3d: std::sync::Arc<Vec<u32>>,
+    px: Vec<u32>,
+    top: Vec<u8>,
+    topobj: Vec<u16>,
+    layers_placed: Vec<(usize, usize, std::sync::Arc<super::pack2d::Img>)>,
+    placed: Vec<Placed>,
+    fade: [(u32, u32); 2],
+    bgprio: [[u8; 4]; 2],
+}
+
+impl FrameSnapshot {
+    /// Blank snapshot at `scale` (for tests without a ROM).
+    pub fn blank(scale: usize) -> Self {
+        let s = scale.max(1);
+        FrameSnapshot {
+            scale: s,
+            a_top: true,
+            a_has_3d: false,
+            frame3d_scale: 1,
+            frame3d_wide: 0,
+            frame3d: std::sync::Arc::new(vec![0; 256 * 192]),
+            px: vec![0; 2 * 192 * 256 * 2],
+            top: vec![5; 2 * 192 * 256],
+            topobj: vec![u16::MAX; 2 * 192 * 256],
+            layers_placed: Vec::new(),
+            placed: Vec::new(),
+            fade: [(0, 0); 2],
+            bgprio: [[0; 4]; 2],
+        }
+    }
+
+    pub fn scale(&self) -> usize {
+        self.scale
+    }
+
+    fn as_ref(&self) -> FrameRef<'_> {
+        FrameRef {
+            a_top: self.a_top,
+            a_has_3d: self.a_has_3d,
+            frame3d_scale: self.frame3d_scale,
+            frame3d_wide: self.frame3d_wide,
+            frame3d: &self.frame3d,
+            px: &self.px,
+            top: &self.top,
+            topobj: &self.topobj,
+            layers_placed: &self.layers_placed,
+            placed: &self.placed,
+            fade: self.fade,
+            bgprio: self.bgprio,
+        }
+    }
+
+    /// Both screens as RGBA at the snapshot's scale, the upper first.
+    pub fn screens_rgba(&self) -> (usize, Vec<u8>) {
+        (self.scale, self.as_ref().screens_pixels::<4>(self.scale))
+    }
+
+    /// The widened upper screen as RGBA: `(scale, each side, picture)`, or `None` if 3D is not widened on the upper screen.
+    pub fn upper_wide_rgba(&self) -> Option<(usize, usize, Vec<u8>)> {
+        let (e, rgba) = self.as_ref().upper_wide_pixels::<4>(self.scale, 3)?;
+        Some((self.scale, e, rgba))
+    }
+}
+
+impl FrameRef<'_> {
     /// wide: the pictures go on its middle 256 and the lower engine's are left out (K-195: the logos on the
     /// widened screen kept the game's own pixels).
     fn overlay_pack(&self, rgb: &mut [u8], s: usize, ch: usize, a_top: bool, wide: Option<usize>) {
         let (w, h3) = (256 * s, 192 * s);
         let (stride, xo) = wide.map_or((w, 0), |e| ((256 + 2 * e) * s, e * s));
-        // the master brightness of each engine: the pictures fade with the screen (B-16: the old art showed through a fade)
-        let fade = [0usize, 1].map(|e| {
-            let mb = self.g16(if e == 1 { 0x0400_106C } else { 0x0400_006C }) as u32;
-            ((mb >> 14) & 3, (mb & 0x1F).min(16))
-        });
+        let fade = self.fade;
         let faded = |e: usize, c: &[u8]| -> [u32; 3] {
             let (m, f) = fade[e];
             let mut o = [c[0] as u32, c[1] as u32, c[2] as u32];
@@ -1062,14 +1145,14 @@ impl Nds {
             }
             o
         };
-        for (e, bg, img) in &self.gpu.layers_placed {
+        for (e, bg, img) in self.layers_placed {
             if wide.is_some() && (*e == 0) != a_top {
                 continue;
             }
             let top = if (*e == 0) == a_top { 0 } else { h3 };
             let pic = img.scaled(w, h3);
             for y in 0..h3 {
-                let mask = &self.gpu.top[(e * 192 + y / s) * 256..][..256];
+                let mask = &self.top[(e * 192 + y / s) * 256..][..256];
                 for x in 0..w {
                     // the layer's own pixels, and the backdrop showing through its clear ones: the picture stands for the whole
                     // layer (a clear pixel of the game's art next to a letter would show black through the picture, B-15/K-004)
@@ -1095,15 +1178,11 @@ impl Nds {
                 }
             }
         }
-        // each engine's background priorities: a layer over a sprite (a lower number) hides its picture where it is on top
-        let bgprio = [0usize, 1].map(|e| {
-            let io = if e == 1 { 0x0400_1000 } else { 0x0400_0000 };
-            [0u32, 1, 2, 3].map(|bg| (self.g16(io + 8 + 2 * bg) & 3) as u8)
-        });
+        let bgprio = self.bgprio;
         // the engine's order: the first OAM entry of the lowest priority number on top, so those are laid last
-        let mut order: Vec<usize> = (0..self.gpu.placed.len()).collect();
-        order.sort_by_key(|&j| (std::cmp::Reverse(self.gpu.placed[j].prio), std::cmp::Reverse(j)));
-        for p in order.iter().map(|&j| &self.gpu.placed[j]) {
+        let mut order: Vec<usize> = (0..self.placed.len()).collect();
+        order.sort_by_key(|&j| (std::cmp::Reverse(self.placed[j].prio), std::cmp::Reverse(j)));
+        for p in order.iter().map(|&j| &self.placed[j]) {
             if wide.is_some() && (p.e == 0) != a_top {
                 continue;
             }
@@ -1115,7 +1194,7 @@ impl Nds {
                 if sy as usize >= h3 {
                     continue;
                 }
-                let mask = &self.gpu.top[(p.e * 192 + sy as usize / s) * 256..][..256];
+                let mask = &self.top[(p.e * 192 + sy as usize / s) * 256..][..256];
                 for dx in 0..pw {
                     let sx = p.x * s as i32 + dx as i32;
                     if sx < 0 || sx as usize >= w {
@@ -1126,7 +1205,7 @@ impl Nds {
                         continue;
                     }
                     // a sprite of the engine's own (not replaced) that stands above this one hides it
-                    if self.gpu.topobj[(p.e * 192 + sy as usize / s) * 256 + sx as usize / s] < (p.prio as u16) << 8 | p.idx as u16 {
+                    if self.topobj[(p.e * 192 + sy as usize / s) * 256 + sx as usize / s] < (p.prio as u16) << 8 | p.idx as u16 {
                         continue;
                     }
                     let (fx, fy) = match p.aff {
@@ -1165,6 +1244,185 @@ impl Nds {
                     }
                 }
             }
+        }
+    }
+
+    /// The screens with `CH` bytes a pixel: red, green, blue and, for 4, an alpha of 255.
+    fn screens_pixels<const CH: usize>(&self, scale: usize) -> Vec<u8> {
+        let s = scale.max(1);
+        let (w, h3) = (256 * s, 192 * s);
+        let t0 = std::time::Instant::now();
+        // zeroed pages come lazily; the threads below write every pixel (and its alpha), so nothing fills them first
+        let mut rgb = vec![0u8; w * 2 * h3 * CH];
+        let t1 = std::time::Instant::now();
+        let a_top = self.a_top;
+        let f3 = self.frame3d_scale.max(1);
+        // the 3D picture may be wider than the screen: the middle of it is the screen
+        let e3 = self.frame3d_wide;
+        let w3 = (256 + 2 * e3) * f3;
+        let c3 = e3 * f3;
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        // rows of the picture, split across threads
+        let rows_per = (2 * h3).div_ceil(threads);
+        std::thread::scope(|sc| {
+            for (k, chunk) in rgb.chunks_mut(rows_per * w * CH).enumerate() {
+                sc.spawn(move || {
+                    // the row before: a row with the same screen and the same source rows is a copy of it
+                    let mut prev: Option<(usize, usize, usize, usize)> = None;
+                    for r in 0..chunk.len() / (w * CH) {
+                        let ry = k * rows_per + r;
+                        let (screen, y) = (ry / h3, ry % h3);
+                        let e = if (screen == 0) == a_top { 0 } else { 1 };
+                        let (y2, y3) = (y / s, y * f3 / s);
+                        let at = r * w * CH;
+                        if let Some((ps, py2, py3, pr)) = prev {
+                            if ps == screen && py2 == y2 && py3 == y3 {
+                                chunk.copy_within(pr * w * CH..(pr + 1) * w * CH, at);
+                                continue;
+                            }
+                        }
+                        prev = Some((screen, y2, y3, r));
+                        let row = &mut chunk[at..at + w * CH];
+                        // the pixel before: the same DS pixel over the same 3D pixel gives the same colour
+                        let mut last = (usize::MAX, u32::MAX, 0u32);
+                        for x in 0..w {
+                            let i = Gpu2d::at(e, y2) + 2 * (x / s);
+                            let p3 = if e == 0 { self.frame3d[y3 * w3 + c3 + x * f3 / s] } else { 0 };
+                            let c = if last.0 == i && last.1 == p3 {
+                                last.2
+                            } else {
+                                let c = compose(&self.px[i..i + 2], p3);
+                                last = (i, p3, c);
+                                c
+                            };
+                            row[CH * x] = (c >> 16) as u8;
+                            row[CH * x + 1] = (c >> 8) as u8;
+                            row[CH * x + 2] = c as u8;
+                            if CH == 4 {
+                                row[CH * x + 3] = 255;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        let t2 = std::time::Instant::now();
+        self.overlay_pack(&mut rgb, s, CH, a_top, None);
+        super::note_picture_times(t1 - t0, t2 - t1, t2.elapsed());
+        rgb
+    }
+
+    /// The widened upper screen with `CH` bytes a pixel (`layers`: bit 0 = 2D, bit 1 = 3D).
+    fn upper_wide_pixels<const CH: usize>(&self, scale: usize, layers: u8) -> Option<(usize, Vec<u8>)> {
+        let e3 = self.frame3d_wide;
+        if e3 == 0 || !self.a_top || !self.a_has_3d {
+            return None;
+        }
+        let s = scale.max(1);
+        let (f3, w3) = (self.frame3d_scale.max(1), (256 + 2 * e3) * self.frame3d_scale.max(1));
+        let c3 = e3 * f3;
+        let (w, h) = ((256 + 2 * e3) * s, 192 * s);
+        let mut rgb = vec![0u8; w * h * CH];
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        let rows_per = h.div_ceil(threads);
+        std::thread::scope(|sc| {
+            for (k, chunk) in rgb.chunks_mut(rows_per * w * CH).enumerate() {
+                sc.spawn(move || {
+                    for (r, row) in chunk.chunks_mut(w * CH).enumerate() {
+                        let y = k * rows_per + r;
+                        let (y2, y3) = (y / s, y * f3 / s);
+                        for x in 0..w {
+                            // the 2D layers at the nearest column of the screen's own 256 (a panel, a rule, a logo's ground run
+                            // on; the 3D's far scenery is what has a drawing at its edge, `render3d::extend_sides`)
+                            let x2 = (x / s).saturating_sub(e3).min(255);
+                            let i = Gpu2d::at(0, y2) + 2 * x2;
+                            // beside the DS's own picture the 3D shows only on the rows where the picture's
+                            // edge has it: a panel or a rule over the 3D there runs on, not cut off by it
+                            let x3 = x * f3 / s;
+                            let edge = if x3 < c3 {
+                                c3
+                            } else if x3 >= c3 + 256 * f3 {
+                                c3 + 256 * f3 - 1
+                            } else {
+                                x3
+                            };
+                            let p3 = if (self.frame3d[y3 * w3 + edge] >> 18) & 31 == 0 { 0 } else { self.frame3d[y3 * w3 + x3] };
+                            let words = if layers & 1 != 0 {
+                                [self.px[i], self.px[i + 1]]
+                            } else if layers & 2 != 0 {
+                                [1 << 24, 0]
+                            } else {
+                                [0, 0]
+                            }; // mode 1: the 3D replaces
+                            let c = compose(&words, if layers & 2 != 0 { p3 } else { 0 });
+                            row[CH * x] = (c >> 16) as u8;
+                            row[CH * x + 1] = (c >> 8) as u8;
+                            row[CH * x + 2] = c as u8;
+                            if CH == 4 {
+                                row[CH * x + 3] = 255;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        // the 2D pack's pictures over the middle 256, as `screens_rgb` lays them (K-195)
+        if layers & 1 != 0 {
+            self.overlay_pack(&mut rgb, s, CH, true, Some(e3));
+        }
+        Some((e3, rgb))
+    }
+}
+
+impl Nds {
+    fn frame_fade_and_bgprio(&self) -> ([(u32, u32); 2], [[u8; 4]; 2]) {
+        // the master brightness of each engine: the pictures fade with the screen (B-16: the old art showed through a fade)
+        let fade = [0usize, 1].map(|e| {
+            let mb = self.g16(if e == 1 { 0x0400_106C } else { 0x0400_006C }) as u32;
+            ((mb >> 14) & 3, (mb & 0x1F).min(16))
+        });
+        // each engine's background priorities: a layer over a sprite (a lower number) hides its picture where it is on top
+        let bgprio = [0usize, 1].map(|e| {
+            let io = if e == 1 { 0x0400_1000 } else { 0x0400_0000 };
+            [0u32, 1, 2, 3].map(|bg| (self.g16(io + 8 + 2 * bg) & 3) as u8)
+        });
+        (fade, bgprio)
+    }
+
+    fn frame_ref(&self) -> FrameRef<'_> {
+        let (fade, bgprio) = self.frame_fade_and_bgprio();
+        FrameRef {
+            a_top: self.gpu2d_top_is_a(),
+            a_has_3d: self.io_reg16(9, 0x0400_0000) & 8 != 0,
+            frame3d_scale: self.frame3d_scale,
+            frame3d_wide: self.frame3d_wide,
+            frame3d: &self.frame3d,
+            px: &self.gpu.px,
+            top: &self.gpu.top,
+            topobj: &self.gpu.topobj,
+            layers_placed: &self.gpu.layers_placed,
+            placed: &self.gpu.placed,
+            fade,
+            bgprio,
+        }
+    }
+
+    pub(crate) fn frame_snapshot(&self) -> FrameSnapshot {
+        let (fade, bgprio) = self.frame_fade_and_bgprio();
+        FrameSnapshot {
+            scale: self.scale,
+            a_top: self.gpu2d_top_is_a(),
+            a_has_3d: self.io_reg16(9, 0x0400_0000) & 8 != 0,
+            frame3d_scale: self.frame3d_scale,
+            frame3d_wide: self.frame3d_wide,
+            frame3d: std::sync::Arc::clone(&self.frame3d),
+            px: self.gpu.px.clone(),
+            top: self.gpu.top.clone(),
+            topobj: self.gpu.topobj.clone(),
+            layers_placed: self.gpu.layers_placed.clone(),
+            placed: self.gpu.placed.clone(),
+            fade,
+            bgprio,
         }
     }
 
@@ -1395,77 +1653,12 @@ impl Nds {
     /// Both screens as RGB at `scale` (256 x scale by 384 x scale), the upper first: the 2D
     /// layers repeated per pixel, the 3D picture at its own scale (the nearest pixel).
     pub(crate) fn screens_rgb(&self, scale: usize) -> Vec<u8> {
-        self.screens_pixels::<3>(scale)
+        self.frame_ref().screens_pixels::<3>(scale)
     }
 
     /// As `screens_rgb`, four bytes a pixel, opaque.
     pub(crate) fn screens_rgba(&self, scale: usize) -> Vec<u8> {
-        self.screens_pixels::<4>(scale)
-    }
-
-    /// The screens with `CH` bytes a pixel: red, green, blue and, for 4, an alpha of 255.
-    fn screens_pixels<const CH: usize>(&self, scale: usize) -> Vec<u8> {
-        let s = scale.max(1);
-        let (w, h3) = (256 * s, 192 * s);
-        let t0 = std::time::Instant::now();
-        // zeroed pages come lazily; the threads below write every pixel (and its alpha), so nothing fills them first
-        let mut rgb = vec![0u8; w * 2 * h3 * CH];
-        let t1 = std::time::Instant::now();
-        let a_top = self.gpu2d_top_is_a();
-        let f3 = self.frame3d_scale.max(1);
-        // the 3D picture may be wider than the screen: the middle of it is the screen
-        let e3 = self.frame3d_wide;
-        let w3 = (256 + 2 * e3) * f3;
-        let c3 = e3 * f3;
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
-        // rows of the picture, split across threads
-        let rows_per = (2 * h3).div_ceil(threads);
-        std::thread::scope(|sc| {
-            for (k, chunk) in rgb.chunks_mut(rows_per * w * CH).enumerate() {
-                sc.spawn(move || {
-                    // the row before: a row with the same screen and the same source rows is a copy of it
-                    let mut prev: Option<(usize, usize, usize, usize)> = None;
-                    for r in 0..chunk.len() / (w * CH) {
-                        let ry = k * rows_per + r;
-                        let (screen, y) = (ry / h3, ry % h3);
-                        let e = if (screen == 0) == a_top { 0 } else { 1 };
-                        let (y2, y3) = (y / s, y * f3 / s);
-                        let at = r * w * CH;
-                        if let Some((ps, py2, py3, pr)) = prev {
-                            if ps == screen && py2 == y2 && py3 == y3 {
-                                chunk.copy_within(pr * w * CH..(pr + 1) * w * CH, at);
-                                continue;
-                            }
-                        }
-                        prev = Some((screen, y2, y3, r));
-                        let row = &mut chunk[at..at + w * CH];
-                        // the pixel before: the same DS pixel over the same 3D pixel gives the same colour
-                        let mut last = (usize::MAX, u32::MAX, 0u32);
-                        for x in 0..w {
-                            let i = Gpu2d::at(e, y2) + 2 * (x / s);
-                            let p3 = if e == 0 { self.frame3d[y3 * w3 + c3 + x * f3 / s] } else { 0 };
-                            let c = if last.0 == i && last.1 == p3 {
-                                last.2
-                            } else {
-                                let c = compose(&self.gpu.px[i..i + 2], p3);
-                                last = (i, p3, c);
-                                c
-                            };
-                            row[CH * x] = (c >> 16) as u8;
-                            row[CH * x + 1] = (c >> 8) as u8;
-                            row[CH * x + 2] = c as u8;
-                            if CH == 4 {
-                                row[CH * x + 3] = 255;
-                            }
-                        }
-                    }
-                });
-            }
-        });
-        let t2 = std::time::Instant::now();
-        self.overlay_pack(&mut rgb, s, CH, a_top, None);
-        super::note_picture_times(t1 - t0, t2 - t1, t2.elapsed());
-        rgb
+        self.frame_ref().screens_pixels::<4>(scale)
     }
 }
 
@@ -1480,61 +1673,7 @@ impl Nds {
 
     /// As `upper_wide_rgb`, with only the layers in `layers` (bit 0 the 2D, bit 1 the 3D): for looking at a picture's parts.
     pub(crate) fn upper_wide_rgb_layers(&self, scale: usize, layers: u8) -> Option<(usize, Vec<u8>)> {
-        let e3 = self.frame3d_wide;
-        let a_top = self.gpu2d_top_is_a();
-        if e3 == 0 || !a_top || self.io_reg16(9, 0x0400_0000) & 8 == 0 {
-            return None;
-        }
-        let s = scale.max(1);
-        let (f3, w3) = (self.frame3d_scale.max(1), (256 + 2 * e3) * self.frame3d_scale.max(1));
-        let c3 = e3 * f3;
-        let (w, h) = ((256 + 2 * e3) * s, 192 * s);
-        let mut rgb = vec![0u8; w * h * 3];
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
-        let rows_per = h.div_ceil(threads);
-        std::thread::scope(|sc| {
-            for (k, chunk) in rgb.chunks_mut(rows_per * w * 3).enumerate() {
-                sc.spawn(move || {
-                    for (r, row) in chunk.chunks_mut(w * 3).enumerate() {
-                        let y = k * rows_per + r;
-                        let (y2, y3) = (y / s, y * f3 / s);
-                        for x in 0..w {
-                            // the 2D layers at the nearest column of the screen's own 256 (a panel, a rule, a logo's ground run
-                            // on; the 3D's far scenery is what has a drawing at its edge, `render3d::extend_sides`)
-                            let x2 = (x / s).saturating_sub(e3).min(255);
-                            let i = Gpu2d::at(0, y2) + 2 * x2;
-                            // beside the DS's own picture the 3D shows only on the rows where the picture's
-                            // edge has it: a panel or a rule over the 3D there runs on, not cut off by it
-                            let x3 = x * f3 / s;
-                            let edge = if x3 < c3 {
-                                c3
-                            } else if x3 >= c3 + 256 * f3 {
-                                c3 + 256 * f3 - 1
-                            } else {
-                                x3
-                            };
-                            let p3 = if (self.frame3d[y3 * w3 + edge] >> 18) & 31 == 0 { 0 } else { self.frame3d[y3 * w3 + x3] };
-                            let words = if layers & 1 != 0 {
-                                [self.gpu.px[i], self.gpu.px[i + 1]]
-                            } else if layers & 2 != 0 {
-                                [1 << 24, 0]
-                            } else {
-                                [0, 0]
-                            }; // mode 1: the 3D replaces
-                            let c = compose(&words, if layers & 2 != 0 { p3 } else { 0 });
-                            row[3 * x] = (c >> 16) as u8;
-                            row[3 * x + 1] = (c >> 8) as u8;
-                            row[3 * x + 2] = c as u8;
-                        }
-                    }
-                });
-            }
-        });
-        // the 2D pack's pictures over the middle 256, as `screens_rgb` lays them (K-195)
-        if layers & 1 != 0 {
-            self.overlay_pack(&mut rgb, s, 3, true, Some(e3));
-        }
-        Some((e3, rgb))
+        self.frame_ref().upper_wide_pixels::<3>(scale, layers)
     }
 }
 
@@ -1590,4 +1729,48 @@ pub(super) fn compose(w: &[u32], px3d: u32) -> u32 {
     g = g << 2 | g >> 4;
     b = b << 2 | b >> 4;
     r << 16 | g << 8 | b
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn frame_snapshot_matches_direct_screens_and_wide_bit_for_bit() {
+        let mut nds = Nds::new(super::super::Config::new(""));
+        nds.scale = 2;
+        nds.frame3d_scale = 2;
+        nds.frame3d_wide = 16;
+        // Enable 3D on engine A and set engine A as top screen (POWCNT1 bit 15)
+        nds.io[0][0] = 0x08;
+        nds.io[0][0x305] = 0x80;
+        let w3 = (256 + 2 * nds.frame3d_wide) * nds.frame3d_scale;
+        let h3 = 192 * nds.frame3d_scale;
+        let mut f3 = vec![0u32; w3 * h3];
+        for y in 0..h3 {
+            for x in 0..w3 {
+                let r = (x as u32 * 63 / w3 as u32) & 63;
+                let g = (y as u32 * 63 / h3 as u32) & 63;
+                let b = ((x + y) as u32) & 63;
+                f3[y * w3 + x] = r | (g << 6) | (b << 12) | (31 << 18);
+            }
+        }
+        nds.frame3d = std::sync::Arc::new(f3);
+        for i in 0..(2 * 192 * 256) {
+            // Mix mode 0 (2D colour) and mode 1 (3D replaces)
+            let mode = if i % 3 == 0 { 1 << 24 } else { 0 };
+            nds.gpu.px[2 * i] = ((i as u32 * 17) & 0x3FFFF) | mode;
+            nds.gpu.px[2 * i + 1] = 0;
+        }
+
+        let snap = nds.frame_snapshot();
+        assert_eq!(snap.screens_rgba(), (nds.scale, nds.screens_rgba(nds.scale)));
+
+        let (e_direct, rgb_direct) = nds.upper_wide_rgb(nds.scale).expect("wide rgb");
+        let mut rgba_direct = vec![255u8; rgb_direct.len() / 3 * 4];
+        for (o, p) in rgba_direct.as_chunks_mut::<4>().0.iter_mut().zip(rgb_direct.chunks_exact(3)) {
+            o[..3].copy_from_slice(p);
+        }
+        assert_eq!(snap.upper_wide_rgba(), Some((nds.scale, e_direct, rgba_direct)));
+    }
 }

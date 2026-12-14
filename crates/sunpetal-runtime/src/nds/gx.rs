@@ -2525,7 +2525,7 @@ impl Nds {
         super::jobdump::maybe_dump(&job, scale, vblank, &px, notes);
         self.frame3d_wide = (job.width - 256) / 2;
         self.frame3d_scale = scale;
-        self.frame3d = px;
+        self.frame3d = std::sync::Arc::new(px);
         for (s, text) in super::render3d::NOTE.iter().enumerate() {
             if notes >> s & 1 != 0 {
                 self.once("3d", s as u32, || text.to_string());

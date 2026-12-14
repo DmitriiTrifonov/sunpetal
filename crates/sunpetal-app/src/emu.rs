@@ -2,7 +2,7 @@
 //! belongs to the window. Frames and sound go out, input comes in, through `Shared`.
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use sunpetal_runtime::nds::{self, Config};
@@ -150,6 +150,11 @@ pub struct Shared {
     /// The debug console (K-232): lines typed for the machine's thread, and its answers.
     pub console_in: Mutex<Vec<String>>,
     pub console_out: Mutex<Vec<String>>,
+    /// Artificial delay (ms) in the picture worker thread (U7.7 / K-145 tests and diagnostics; `SUNPETAL_PICTURE_DELAY_MS`).
+    pub picture_delay_ms: AtomicU64,
+    /// Frames composed / skipped by the picture worker thread.
+    pub picture_built: AtomicU64,
+    pub picture_dropped: AtomicU64,
 }
 
 /// The menu's request for the game's save file.
@@ -214,7 +219,160 @@ impl Shared {
             pack_groups: Mutex::new(Default::default()),
             console_in: Mutex::new(Vec::new()),
             console_out: Mutex::new(Vec::new()),
+            picture_delay_ms: AtomicU64::new(std::env::var("SUNPETAL_PICTURE_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
+            picture_built: AtomicU64::new(0),
+            picture_dropped: AtomicU64::new(0),
         })
+    }
+}
+
+struct PictureJob {
+    snap: nds::FrameSnapshot,
+    want_e: usize,
+    dialogue_text: Option<String>,
+    dialogue_lines: usize,
+}
+
+#[derive(Default)]
+struct PictureStats {
+    total_ns: AtomicU64,
+    scr_ns: AtomicU64,
+    wid_ns: AtomicU64,
+    built: AtomicU64,
+}
+
+impl PictureStats {
+    fn take_ms(&self) -> (f64, f64, f64) {
+        let n = self.built.swap(0, Ordering::Relaxed).max(1) as f64;
+        let tot = self.total_ns.swap(0, Ordering::Relaxed) as f64 / 1e6 / n;
+        let scr = self.scr_ns.swap(0, Ordering::Relaxed) as f64 / 1e6 / n;
+        let wid = self.wid_ns.swap(0, Ordering::Relaxed) as f64 / 1e6 / n;
+        (tot, scr, wid)
+    }
+}
+
+struct PictureSlot {
+    pending: Option<PictureJob>,
+    stop: bool,
+}
+
+/// Composes `FrameSnapshot` into RGBA screens on a dedicated thread so heavy picture assembly
+/// never stalls the 60 Hz machine & audio loop (U7.7 / K-145).
+struct PictureWorker {
+    slot: Arc<(Mutex<PictureSlot>, Condvar)>,
+    stats: Arc<PictureStats>,
+    shared: Arc<Shared>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl PictureWorker {
+    fn spawn(shared: Arc<Shared>) -> Self {
+        let slot = Arc::new((Mutex::new(PictureSlot { pending: None, stop: false }), Condvar::new()));
+        let stats = Arc::new(PictureStats::default());
+        let slot_w = slot.clone();
+        let stats_w = stats.clone();
+        let shared_w = shared.clone();
+        let handle = std::thread::Builder::new()
+            .name("picture".into())
+            .spawn(move || {
+                // the side of the dialogue portrait and the panel's middle, last seen (the window draws the text with them)
+                let mut middle: Option<f32> = None;
+                // drawn frames since the 3D last gave a widened picture (a fade, a film: the wide view is kept a while)
+                let mut no_wide = u32::MAX;
+                // frames of real wide picture in a row before (a short one, as the logos' few, is no scene to keep)
+                let mut wide_streak = 0u32;
+                loop {
+                    let job = {
+                        let mut g = slot_w.0.lock().unwrap();
+                        while g.pending.is_none() && !g.stop {
+                            g = slot_w.1.wait(g).unwrap();
+                        }
+                        if g.stop && g.pending.is_none() {
+                            break;
+                        }
+                        match g.pending.take() {
+                            Some(j) => j,
+                            None => continue,
+                        }
+                    };
+                    let t_start = Instant::now();
+                    let delay_ms = shared_w.picture_delay_ms.load(Ordering::Relaxed);
+                    if delay_ms > 0 {
+                        std::thread::sleep(Duration::from_millis(delay_ms));
+                    }
+                    let t_a = Instant::now();
+                    let picture = job.snap.screens_rgba();
+                    let dt_scr = t_a.elapsed();
+                    shared_w.dialogue.store(dialogue_shown(picture.0, &picture.1), Ordering::Relaxed);
+                    // the panel's middle is kept while the red line is out of sight for a frame (the box opens and closes)
+                    if let Some(m) = crate::layout::dialogue_panel_middle(picture.0, &picture.1) {
+                        middle = Some(m);
+                    }
+                    // the wipe that opens and closes the panel covers the text in the game; ours is shown up to its left edge
+                    let edge = crate::layout::wipe_edge_over_block(picture.0, &picture.1, middle.unwrap_or(168.0), job.dialogue_lines);
+                    let dialogue_line = job.dialogue_text.map(|text| (text, middle, edge));
+                    // the widened picture first: the window takes the plain one and then looks for its wide partner
+                    let t_b = Instant::now();
+                    let mut wide = if job.want_e > 0 { job.snap.upper_wide_rgba() } else { None };
+                    let dt_wid = t_b.elapsed();
+                    no_wide = if wide.is_some() { 0 } else { no_wide.saturating_add(1) };
+                    wide_streak = if wide.is_some() {
+                        wide_streak + 1
+                    } else if no_wide > WIDE_KEEP_FRAMES {
+                        0
+                    } else {
+                        wide_streak
+                    };
+                    // no 3D for a moment: the plain upper screen, its edge columns run on, so the view does not
+                    // jump between wide and narrow
+                    if wide.is_none() && job.want_e > 0 && no_wide <= WIDE_KEEP_FRAMES && wide_streak >= 30 {
+                        wide = Some(extend_edges(picture.0, job.want_e, &picture.1));
+                    }
+                    // both under the picture's lock, so the window takes the pair or neither
+                    let mut frame_slot = shared_w.frame.lock().unwrap();
+                    *shared_w.wide_frame.lock().unwrap() = wide;
+                    *shared_w.dialogue_text.lock().unwrap() = dialogue_line;
+                    *frame_slot = Some(picture);
+                    drop(frame_slot);
+
+                    let dt_total = t_start.elapsed();
+                    stats_w.total_ns.fetch_add(dt_total.as_nanos() as u64, Ordering::Relaxed);
+                    stats_w.scr_ns.fetch_add(dt_scr.as_nanos() as u64, Ordering::Relaxed);
+                    stats_w.wid_ns.fetch_add(dt_wid.as_nanos() as u64, Ordering::Relaxed);
+                    stats_w.built.fetch_add(1, Ordering::Relaxed);
+                    shared_w.picture_built.fetch_add(1, Ordering::Relaxed);
+                }
+            })
+            .expect("the picture thread");
+        PictureWorker { slot, stats, shared, handle: Some(handle) }
+    }
+
+    /// Submits the latest snapshot, replacing any unstarted one so the machine thread never blocks.
+    fn submit(&self, job: PictureJob) {
+        let mut g = self.slot.0.lock().unwrap();
+        if g.pending.is_some() {
+            self.shared.picture_dropped.fetch_add(1, Ordering::Relaxed);
+        }
+        g.pending = Some(job);
+        self.slot.1.notify_one();
+    }
+
+    fn stop(&mut self) {
+        {
+            let mut g = self.slot.0.lock().unwrap();
+            g.stop = true;
+            g.pending = None;
+            self.slot.1.notify_one();
+        }
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for PictureWorker {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -314,15 +472,12 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
     let mut groups_told = false;
     let mut last_placed = usize::MAX;
     let (mut dry, mut partial) = (0u32, 0u32);
-    // the side of the dialogue portrait and the panel's middle, last seen (the window draws the text with them)
-    let mut middle: Option<f32> = None;
+    let mut picture_worker = PictureWorker::spawn(shared.clone());
     // the raster text was hidden for the frame being drawn (the decision of the frame before)
     let mut hide_now = false;
     let (mut counted, mut since) = (0u32, Instant::now());
     let (mut shown, mut shown_since) = (0u32, Instant::now());
-    let (mut t_run, mut t_grab) = (Duration::ZERO, Duration::ZERO);
-    // of the grab: the plain screens and the widened upper screen (SUNPETAL_STATS)
-    let (mut t_scr, mut t_wid) = (Duration::ZERO, Duration::ZERO);
+    let mut t_run = Duration::ZERO;
     let mut prev = sunpetal_runtime::services::counters();
     let mut prev_t = nds::timing();
     let mut last_flush = Instant::now();
@@ -336,10 +491,6 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
     let (mut step, mut no_step) = ((0u32, 0u32), 0u32);
     let mut racing;
     let mut last_e = usize::MAX;
-    // drawn frames since the 3D last gave a widened picture (a fade, a film: the wide view is kept a while)
-    let mut no_wide = u32::MAX;
-    // frames of real wide picture in a row before (a short one, as the logos' few, is no scene to keep)
-    let mut wide_streak = 0u32;
     while !shared.quit.load(Ordering::Relaxed) {
         let job = shared.save_job.lock().unwrap().take();
         if let Some(job) = job {
@@ -361,6 +512,9 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             shared.console_out.lock().unwrap().push(said);
         }
         if shared.paused.load(Ordering::Relaxed) {
+            if let Some(a) = &audio {
+                a.suspend();
+            }
             std::thread::sleep(Duration::from_millis(10));
             next = Instant::now();
             continue;
@@ -434,6 +588,15 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
         let t0 = Instant::now();
         if !nds::run_frame() {
             break;
+        }
+        // Feed the audio ring immediately after emulation, before any snapshot or diagnostics (U7.7 / K-145).
+        let samples = nds::take_samples();
+        if let Some(a) = &audio {
+            if !skipping_now {
+                a.push(&samples);
+            } else {
+                a.suspend();
+            }
         }
         if observing {
             nds::script_observer_frame();
@@ -535,14 +698,6 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
         let waits = nds::script_waits() == Some(true);
         shared.waiting.store(waits, Ordering::Relaxed);
         if draw {
-            let t_a = Instant::now();
-            let picture = nds::screens_rgba();
-            t_scr += t_a.elapsed();
-            shared.dialogue.store(dialogue_shown(picture.0, &picture.1), Ordering::Relaxed);
-            // the panel's middle is kept while the red line is out of sight for a frame (the box opens and closes)
-            if let Some(m) = crate::layout::dialogue_panel_middle(picture.0, &picture.1) {
-                middle = Some(m);
-            }
             let dialogue = nds::dialogue();
             shared.line_drawn.store(dialogue.as_ref().is_some_and(|d| d.drawn), Ordering::Relaxed);
             // the game's raster text is hidden from the moment a line is set, before its letters come; ours shows when they do.
@@ -551,38 +706,22 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             let rendered_hidden = hide_now;
             hide_now = shared.crisp_text.load(Ordering::Relaxed) && dialogue.as_ref().is_some_and(|d| d.coming);
             nds::hide_dialogue_raster(hide_now);
-            // the wipe that opens and closes the panel covers the text in the game; ours is shown up to its left edge
-            let lines = dialogue.as_ref().map_or(1, |d| d.text.split('\n').count());
-            let edge = crate::layout::wipe_edge_over_block(picture.0, &picture.1, middle.unwrap_or(168.0), lines);
-            let dialogue_line = dialogue.filter(|d| d.drawn && rendered_hidden).map(|d| (d.text, middle, edge));
-            if skipping {
+            let dialogue_lines = dialogue.as_ref().map_or(1, |d| d.text.split('\n').count());
+            let dialogue_text = dialogue.filter(|d| d.drawn && rendered_hidden).map(|d| d.text);
+            let snap = nds::frame_snapshot();
+            if skipping && idle.is_none() {
+                // Skip without script marks: needs every frame's fingerprint at scale 1 (audio is muted).
+                let picture = snap.screens_rgba();
                 let print = fingerprint(&picture.1);
                 still = if print == last_print { still + 1 } else { 0 };
                 last_print = print;
-            }
-            // the widened picture first: the window takes the plain one and then looks for its wide partner
-            let t_b = Instant::now();
-            let mut wide = if want_e > 0 { nds::upper_wide_rgba() } else { None };
-            t_wid += t_b.elapsed();
-            no_wide = if wide.is_some() { 0 } else { no_wide.saturating_add(1) };
-            wide_streak = if wide.is_some() {
-                wide_streak + 1
-            } else if no_wide > WIDE_KEEP_FRAMES {
-                0
+                let mut slot = shared.frame.lock().unwrap();
+                *shared.wide_frame.lock().unwrap() = None;
+                *shared.dialogue_text.lock().unwrap() = None;
+                *slot = Some(picture);
             } else {
-                wide_streak
-            };
-            // no 3D for a moment: the plain upper screen, its edge columns run on, so the view does not
-            // jump between wide and narrow
-            if wide.is_none() && want_e > 0 && no_wide <= WIDE_KEEP_FRAMES && wide_streak >= 30 {
-                wide = Some(extend_edges(picture.0, want_e, &picture.1));
+                picture_worker.submit(PictureJob { snap, want_e, dialogue_text, dialogue_lines });
             }
-            // both under the picture's lock, so the window takes the pair or neither
-            let mut slot = shared.frame.lock().unwrap();
-            *shared.wide_frame.lock().unwrap() = wide;
-            *shared.dialogue_text.lock().unwrap() = dialogue_line;
-            *slot = Some(picture);
-            drop(slot);
         }
         if skipping {
             skipped += 1;
@@ -600,7 +739,6 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             (still, skipped, idle_for, wait_for, no_step) = (0, 0, 0, 0, 0);
         }
         t_run += t1 - t0;
-        t_grab += t1.elapsed();
         counted += 1;
         shown += 1;
         if shown_since.elapsed() >= Duration::from_secs(1) {
@@ -609,21 +747,24 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             let tm = nds::timing();
             let pt = nds::picture_times_take();
             let hp = nds::hw_parts_take();
+            let (pic_ms, scr_ms, wid_ms) = picture_worker.stats.take_ms();
+            let underruns = audio.as_ref().map_or(0, |a| a.underruns());
             let per = |a: u64, b: u64| (a - b) as f64 / shown as f64;
             *shared.status.lock().unwrap() = format!(
-                "DS frame {}, {:.0} fps\nrun {:.0} ms/frame, picture {:.1} ms (screens {:.1}, wide {:.1})\nper frame: polls {:.0}, calls {:.0}\nquanta {:.0}: guest {:.1} ms, hardware {:.1} ms, sound {:.1} ms\npicture parts: buffer {:.1}, screens {:.1}, laid {:.1} ms\nhw ms: 2Dline {:.1} gxline {:.1} 3Dstart {:.1}\n3Dstart: swap {:.1} job {:.1} vram {:.1}\nkeys {:.1} settle {:.1} begin {:.1}\nskip {} (marks {}, idle {}, waiting {}, loaded {}, dialogue {}), script mark {:08X}",
+                "DS frame {}, {:.0} fps\nrun {:.0} ms/frame, picture {:.1} ms (screens {:.1}, wide {:.1})\nper frame: polls {:.0}, calls {:.0}\nquanta {:.0}: guest {:.1} ms, hardware {:.1} ms, sound {:.1} ms (underruns {})\npicture parts: buffer {:.1}, screens {:.1}, laid {:.1} ms\nhw ms: 2Dline {:.1} gxline {:.1} 3Dstart {:.1}\n3Dstart: swap {:.1} job {:.1} vram {:.1}\nkeys {:.1} settle {:.1} begin {:.1}\nskip {} (marks {}, idle {}, waiting {}, loaded {}, dialogue {}), script mark {:08X}",
                 nds::vblanks(),
                 fps,
                 t_run.as_secs_f64() * 1000.0 / shown as f64,
-                t_grab.as_secs_f64() * 1000.0 / shown as f64,
-                t_scr.as_secs_f64() * 1000.0 / shown as f64,
-                t_wid.as_secs_f64() * 1000.0 / shown as f64,
+                pic_ms,
+                scr_ms,
+                wid_ms,
                 per(c.0, prev.0),
                 per(c.1, prev.1),
                 (tm.0 - prev_t.0) as f64 / shown as f64,
                 (tm.1 - prev_t.1) as f64 / 1e6 / shown as f64,
                 (tm.2 - prev_t.2) as f64 / 1e6 / shown as f64,
                 (tm.3 - prev_t.3) as f64 / 1e6 / shown as f64,
+                underruns,
                 pt.0,
                 pt.1,
                 pt.2,
@@ -650,8 +791,6 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             prev = c;
             prev_t = tm;
             t_run = Duration::ZERO;
-            t_grab = Duration::ZERO;
-            (t_scr, t_wid) = (Duration::ZERO, Duration::ZERO);
             shown = 0;
             shown_since = Instant::now();
         }
@@ -668,12 +807,6 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             *shared.ds_state.lock().unwrap() = format!("\"ds_vblank\":{},{}", nds::vblanks(), nds::frame_state());
         }
         shared.vblank.store(nds::vblanks(), Ordering::Relaxed);
-        let samples = nds::take_samples();
-        if let Some(a) = &audio {
-            if !skipping && !racing && !notice {
-                a.push(&samples);
-            }
-        }
         if shared.fast.load(Ordering::Relaxed) || skipping || racing || notice {
             next = Instant::now();
             continue;
@@ -686,6 +819,7 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             next = now; // far behind: do not run to catch up
         }
     }
+    picture_worker.stop();
     let why = nds::stopped().unwrap_or("closed");
     *shared.stopped.lock().unwrap() = Some(why.to_string());
     nds::report();
@@ -768,6 +902,64 @@ mod tests {
         let p = std::panic::catch_unwind(|| std::panic::panic_any(7u32)).unwrap_err();
         assert_eq!(panic_message(&*p), "unknown");
     }
+
+    /// U7.7 / K-145: with a 30 ms artificial picture delay, the 60 Hz machine loop keeps feeding
+    /// the audio ring with zero underruns while the picture worker drops excess frames.
+    #[test]
+    fn picture_delay_does_not_cause_audio_underruns() {
+        let shared = Shared::new();
+        shared.picture_delay_ms.store(30, Ordering::Relaxed);
+        let ring = Ring::new();
+        let mut worker = PictureWorker::spawn(shared.clone());
+
+        let stop_audio = Arc::new(AtomicBool::new(false));
+        let stop_a = stop_audio.clone();
+        let ring_a = ring.clone();
+        let audio_thread = std::thread::spawn(move || {
+            let rate = 48_000.0;
+            let chunk = 480usize; // 10 ms at 48 kHz
+            let mut out = vec![0.0f32; chunk * 2];
+            let mut pos = 0.0;
+            let mut last = (0.0, 0.0);
+            let tick = Duration::from_millis(10);
+            let mut next = Instant::now();
+            while !stop_a.load(Ordering::Relaxed) {
+                ring_a.drain(&mut out, rate, 2, &mut pos, &mut last);
+                next += tick;
+                if let Some(d) = next.checked_duration_since(Instant::now()) {
+                    std::thread::sleep(d);
+                }
+            }
+        });
+
+        let frame = Duration::from_secs_f64(1.0 / FRAME_RATE);
+        let samples_per_frame = (crate::audio::SOURCE_RATE / FRAME_RATE).round() as usize;
+        let samples = vec![1200i16; samples_per_frame * 2];
+        let start = Instant::now();
+        let mut next = start;
+        let frames = 90u32; // ~1.5 s at 59.8261 Hz
+        for _ in 0..frames {
+            ring.push(&samples);
+            worker.submit(PictureJob { snap: nds::FrameSnapshot::blank(1), want_e: 0, dialogue_text: None, dialogue_lines: 1 });
+            next += frame;
+            if let Some(d) = next.checked_duration_since(Instant::now()) {
+                std::thread::sleep(d);
+            }
+        }
+        let elapsed = start.elapsed();
+        stop_audio.store(true, Ordering::Relaxed);
+        audio_thread.join().unwrap();
+        worker.stop();
+
+        let underruns = ring.underruns();
+        let built = shared.picture_built.load(Ordering::Relaxed);
+        let dropped = shared.picture_dropped.load(Ordering::Relaxed);
+        assert_eq!(underruns, 0, "audio ring underruns under 30 ms picture delay: {}", underruns);
+        assert!(elapsed < Duration::from_millis(2100), "machine loop stalled by picture delay: {:?}", elapsed);
+        assert!(built >= 20, "picture worker built too few frames: {}", built);
+        assert!(dropped >= 20, "expected picture drops under 30 ms delay, got {}", dropped);
+        assert!(shared.frame.lock().unwrap().is_some());
+    }
 }
 
 #[cfg(test)]
@@ -804,6 +996,71 @@ mod skip_tests {
         let bright = rgba.as_chunks::<4>().0.iter().map(|p| p[0] as u64 + p[1] as u64 + p[2] as u64).sum::<u64>() / (rgba.len() as u64 / 4);
         assert!(bright > 30, "the picture is black");
         shared.quit.store(true, Ordering::Relaxed);
+    }
+
+    /// U7.7 / K-145 end-to-end with the real ROM: 30 ms picture delay causes zero audio ring underruns.
+    #[test]
+    fn rom_picture_delay_does_not_cause_audio_underruns() {
+        let Some(rom) = std::env::var_os("SUNPETAL_ROM").map(PathBuf::from) else {
+            eprintln!("skipped: SUNPETAL_ROM is not set");
+            return;
+        };
+        let mut cfg = Config::new(&rom);
+        cfg.out = std::env::temp_dir();
+        cfg.save = Some(std::env::temp_dir().join("u77_audio_delay.sav"));
+        let shared = Shared::new();
+        shared.fast.store(true, Ordering::Relaxed);
+        shared.picture_delay_ms.store(30, Ordering::Relaxed);
+        let ring = Ring::new();
+        let _machine = spawn(cfg, shared.clone(), Some(ring.clone()));
+
+        // Wait until past the hidden boot notice so audio starts pushing
+        let t = Instant::now();
+        while shared.vblank.load(Ordering::Relaxed) < NOTICE_END_VBLANKS + 20 && t.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(shared.vblank.load(Ordering::Relaxed) >= NOTICE_END_VBLANKS + 20, "boot did not pass notice");
+        shared.fast.store(false, Ordering::Relaxed);
+        // Let real-time 60 Hz pacing settle for 200 ms before starting the audio drain
+        std::thread::sleep(Duration::from_millis(200));
+
+        let v0 = shared.vblank.load(Ordering::Relaxed);
+        let built0 = shared.picture_built.load(Ordering::Relaxed);
+        let dropped0 = shared.picture_dropped.load(Ordering::Relaxed);
+        let stop_audio = Arc::new(AtomicBool::new(false));
+        let stop_a = stop_audio.clone();
+        let ring_a = ring.clone();
+        let audio_thread = std::thread::spawn(move || {
+            let rate = 48_000.0;
+            let chunk = 480usize;
+            let mut out = vec![0.0f32; chunk * 2];
+            let mut pos = 0.0;
+            let mut last = (0.0, 0.0);
+            let tick = Duration::from_millis(10);
+            let mut next = Instant::now();
+            while !stop_a.load(Ordering::Relaxed) {
+                ring_a.drain(&mut out, rate, 2, &mut pos, &mut last);
+                next += tick;
+                if let Some(d) = next.checked_duration_since(Instant::now()) {
+                    std::thread::sleep(d);
+                }
+            }
+        });
+
+        std::thread::sleep(Duration::from_millis(1500));
+        stop_audio.store(true, Ordering::Relaxed);
+        audio_thread.join().unwrap();
+
+        let dv = shared.vblank.load(Ordering::Relaxed) - v0;
+        let dbuilt = shared.picture_built.load(Ordering::Relaxed) - built0;
+        let ddropped = shared.picture_dropped.load(Ordering::Relaxed) - dropped0;
+        let underruns = ring.underruns();
+        shared.quit.store(true, Ordering::Relaxed);
+
+        assert_eq!(underruns, 0, "ROM audio ring underruns under 30 ms picture delay: {}", underruns);
+        assert!(dv >= 70, "machine did not hold ~60 Hz under 30 ms picture delay: only {} vblanks in 1.5 s", dv);
+        assert!(dbuilt >= 15, "picture worker built too few frames: {}", dbuilt);
+        assert!(ddropped >= 15, "expected picture drops under 30 ms delay, got {}", ddropped);
     }
 }
 
