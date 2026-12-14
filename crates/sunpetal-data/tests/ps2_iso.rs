@@ -819,3 +819,64 @@ fn pcm_tracks_match_the_export_table_and_decode_non_silent() {
         assert!(rms > 100.0, "{file}#{idx} unexpectedly quiet: rms={rms}");
     }
 }
+
+#[test]
+fn audi_section_opus_size_budget_on_ps2_pcm() {
+    use sunpetal_data::audio::{encode_ogg_opus_via_ffmpeg, AudioPack, Codec, Entry};
+    use sunpetal_data::ps2::pcm;
+    let Some(iso_path) = env("SUNPETAL_PS2_ISO") else {
+        return;
+    };
+    let mut iso = Iso::open(File::open(iso_path).unwrap()).unwrap();
+    let mut total_bytes = 0u64;
+    let mut total_secs = 0.0f64;
+    let mut sample_tracks = Vec::new();
+    for name in ["PCM0.BIN", "PCM1.BIN", "PCM2.BIN"] {
+        let tracks = pcm::read_tracks(&mut iso, &format!("DATA/{name}")).unwrap();
+        for tr in &tracks {
+            total_bytes += tr.size as u64;
+            total_secs += tr.seconds();
+        }
+        sample_tracks.push((name, tracks[0].clone()));
+    }
+
+    // Encode 30 seconds of each of the 3 PCM archives at 80 kbps Opus and measure real compression ratio
+    let chunk_bytes = 30 * pcm::SAMPLE_RATE * 4; // 30s stereo 16-bit = 5,760,000 B
+    let mut raw_sampled = 0usize;
+    let mut opus_sampled = 0usize;
+    let mut entries = Vec::new();
+    for (name, tr) in sample_tracks {
+        let take = (tr.size as usize).min(chunk_bytes as usize) / pcm::ADMA_BLOCK * pcm::ADMA_BLOCK;
+        let raw = iso.read(tr.lba, take as u32).unwrap();
+        let samples = pcm::deinterleave_adma(&raw);
+        let opus = encode_ogg_opus_via_ffmpeg(&samples, pcm::SAMPLE_RATE, 2, 80).unwrap();
+        raw_sampled += take;
+        opus_sampled += opus.len();
+        entries.push(Entry {
+            id: format!("{}:0", name.trim_end_matches(".BIN").to_lowercase()),
+            codec: Codec::OggOpus,
+            channels: 2,
+            sample_rate: pcm::SAMPLE_RATE,
+            total_samples: (samples.len() / 2) as u64,
+            loop_start: 0,
+            loop_end: (samples.len() / 2) as u64,
+            volume: 1.0,
+            data: opus,
+        });
+    }
+    let pack = AudioPack { entries };
+    let encoded = pack.encode().unwrap();
+    let decoded = AudioPack::decode(&encoded).unwrap();
+    assert_eq!(decoded, pack);
+
+    let ratio = opus_sampled as f64 / raw_sampled as f64;
+    let projected_mb = (total_bytes as f64 * ratio) / (1024.0 * 1024.0);
+    eprintln!(
+        "PS2 PCM total: {:.1} MB ({:.1} min), sampled 3x30s at 80 kbps Opus -> ratio {:.4}, projected AUDI size: {:.1} MB",
+        total_bytes as f64 / (1024.0 * 1024.0),
+        total_secs / 60.0,
+        ratio,
+        projected_mb
+    );
+    assert!(projected_mb < 150.0, "projected AUDI music size {projected_mb:.1} MB >= 150 MB");
+}

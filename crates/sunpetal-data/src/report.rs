@@ -31,6 +31,7 @@ pub fn report(path: &Path) -> Result<String, String> {
                     b"MODL" => "3D models",
                     b"ANIM" => "PS2 motions",
                     b"CTLG" => "the resource catalog",
+                    b"AUDI" => "PS2 audio",
                     _ => "(a part this program does not know)",
                 };
                 o += &format!("  {}  {:>9}  CRC-32 {:08X}  {}\n", String::from_utf8_lossy(&p.tag), size(p.len), p.crc, what);
@@ -73,6 +74,10 @@ pub fn report(path: &Path) -> Result<String, String> {
             Err(e) => o += &format!("a catalog part that cannot be read: {}\n", e),
         }
     }
+    if let Some(ar) = crate::audio::AudioReader::open_container(path)? {
+        let (opus, pcm) = ar.index.counts();
+        o += &format!("audio: {} tracks ({} Opus, {} PCM, {})\n", ar.index.entries.len(), opus, pcm, size(ar.index.total_payload_bytes()));
+    }
     for s in c.all(b"TEXS") {
         match s.data.get(..4) {
             Some(n) => o += &format!("textures: {} pictures\n", u32::from_le_bytes(n.try_into().unwrap())),
@@ -98,6 +103,20 @@ mod tests {
         c.add(b"ANIM", a.pack());
         let cat = crate::catalog::Catalog::parse("id\tkind\tkeys\tsource\tvariants\tstatus\tnote\np_a\tpic2d\tk\tpack2d\t\tredrawn\t\n").unwrap();
         c.add(crate::catalog::TAG, cat.pack());
+        let aud = crate::audio::AudioPack {
+            entries: vec![crate::audio::Entry {
+                id: "pcm0:0".into(),
+                codec: crate::audio::Codec::OggOpus,
+                channels: 2,
+                sample_rate: 48_000,
+                total_samples: 48_000,
+                loop_start: 0,
+                loop_end: 0,
+                volume: 1.0,
+                data: b"OggS".to_vec(),
+            }],
+        };
+        c.add(crate::audio::TAG, aud.encode().unwrap());
         c.set_rom(*b"YHNP", 0x1234_ABCD);
         let dir = std::env::temp_dir().join(format!("sunpetal-report-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -112,7 +131,8 @@ mod tests {
                 && r.contains("models: 1 in SPM2")
                 && r.contains("motions: 0 motions")
                 && r.contains("textures: 0 pictures")
-                && r.contains("catalog: 1 ids (pic2d 1)"),
+                && r.contains("catalog: 1 ids (pic2d 1)")
+                && r.contains("audio: 1 tracks (1 Opus, 0 PCM"),
             "{}",
             r
         );

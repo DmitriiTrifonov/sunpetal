@@ -28,6 +28,8 @@ mod gfx;
 mod layout;
 mod layout_file;
 mod locate;
+#[allow(dead_code)]
+mod opus;
 mod pad;
 mod post;
 #[allow(dead_code)]
