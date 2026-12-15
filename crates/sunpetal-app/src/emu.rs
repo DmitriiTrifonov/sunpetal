@@ -595,7 +595,8 @@ fn run(cfg: Config, shared: Arc<Shared>, audio: Option<Arc<Ring>>) {
             if !skipping_now {
                 a.push(&samples);
             } else {
-                a.suspend();
+                // У7.14: a skip drops the game's audio but advances the PS2 mixer through the skipped time
+                a.skip(&samples);
             }
         }
         if observing {

@@ -523,6 +523,8 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     }
     if crate::nativesound::enabled() {
         note(&format!("native sound: {} handlers", crate::nativesound::install()));
+    } else if crate::ultaudio::enabled() {
+        note(&format!("ult audio: {} observers", crate::ultaudio::install()));
     }
     if crate::nativeui::enabled() {
         note(&format!("native ui/modes/tasks: {} handlers", crate::nativeui::install()));
@@ -1312,6 +1314,11 @@ pub fn set_sound_keep(on: bool) {
 /// The stereo samples (16-bit, interleaved, 32 728.5 Hz) mixed since the last call.
 pub fn take_samples() -> Vec<i16> {
     nds(|n| std::mem::take(&mut n.snd.out))
+}
+
+/// Bit `n` is set when the DS sound unit's channel `n` is busy (a diagnostic for У7.11).
+pub fn sound_active_channels() -> u16 {
+    nds(|n| n.snd.active_mask())
 }
 
 /// Both screens as a PNG, 256x384 times the scale, the upper first.

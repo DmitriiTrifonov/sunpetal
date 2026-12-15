@@ -170,7 +170,12 @@ pub fn format_event(vblank: u64, ev: SoundEvent) -> String {
     }
 }
 
-fn emit(ev: SoundEvent) {
+pub(crate) fn emit(ev: SoundEvent) {
+    emit_event(ev);
+}
+
+/// Emits one [`SoundEvent`] to the installed sink and/or `SUNPETAL_SOUND_LOG`.
+pub(crate) fn emit_event(ev: SoundEvent) {
     let log = sound_log_enabled();
     let has_sink = HAS_SINK.load(Ordering::Relaxed);
     if !log && !has_sink {
@@ -887,6 +892,21 @@ unsafe extern "C" fn bgm_bank_id(c: *mut Cpu) {
 
 /// `0x02056774(se_id, handle, pos_ptr)`: plays an SE (or special SSEQ/STRM in `0x800..=0x81C`) and applies 3D attenuation/pan.
 unsafe extern "C" fn se_play(c: *mut Cpu) {
+    se_play_body(c);
+}
+
+/// ARM-mode observer for `se_play` (У7.12): a replaced DS SE is run by the Rust implementation
+/// (which suppresses the DS channel and emits the event); any other SE runs the game's function.
+pub(crate) unsafe extern "C" fn se_play_observer(c: *mut Cpu) {
+    let se_id = (*c).r[0] as i32;
+    if crate::ultaudio::should_replace_se(se_id) {
+        se_play_body(c);
+    } else {
+        crate::services::call_original(c, SE_PLAY);
+    }
+}
+
+unsafe fn se_play_body(c: *mut Cpu) {
     let lr = (*c).r[14];
     let se_id = (*c).r[0];
     let orig_handle = (*c).r[1];
@@ -907,7 +927,15 @@ unsafe extern "C" fn se_play(c: *mut Cpu) {
                 kind = SeKind::Strm(strm_id);
                 call(c, SND_BGM_START_STRM, ret_addr, [0, strm_id, sdat_id as u32, 0])
             }
-            SeDispatch::Se { sdat_id } => call(c, SND_SE_START, 0x0205_690F, [handle, 0, sdat_id, 0]),
+            SeDispatch::Se { sdat_id } => {
+                if crate::ultaudio::should_replace_se(se_id as i32) {
+                    // У7.12: the PS2 sample plays instead of this short DS SE; no DS channel starts
+                    crate::ultaudio::note_suppressed_se();
+                    1
+                } else {
+                    call(c, SND_SE_START, 0x0205_690F, [handle, 0, sdat_id, 0])
+                }
+            }
         }
     };
 
@@ -981,6 +1009,14 @@ unsafe extern "C" fn se_stop(c: *mut Cpu) {
     ret(c, lr);
 }
 
+/// ARM-mode observer for `se_stop` (У7.12): runs the game's stop and reports the handle to the app.
+pub(crate) unsafe extern "C" fn se_stop_observer(c: *mut Cpu) {
+    let handle = (*c).r[0];
+    let fade = (*c).r[1];
+    crate::services::call_original(c, SE_STOP);
+    emit(SoundEvent::SeStop { handle, fade });
+}
+
 /// `0x020569E8(bgm_id, slot)`: starts a BGM as STRM (`bank == -2`) or SSEQ.
 unsafe extern "C" fn bgm_start_raw(c: *mut Cpu) {
     let lr = (*c).r[14];
@@ -990,6 +1026,10 @@ unsafe extern "C" fn bgm_start_raw(c: *mut Cpu) {
     let bank_id = call(c, BGM_BANK_ID, 0x0205_69FD, [bgm_id, 0, 0, 0]) as i32;
     let res = if sdat_id < 0 {
         0
+    } else if crate::ultaudio::should_replace(bgm_id as i32) {
+        // У7.11: the PS2 stream plays instead of this DS BGM; the DS sequence is never started
+        crate::ultaudio::note_suppressed();
+        1
     } else if bank_id == -2 {
         call(c, SND_BGM_START_STRM, 0x0205_6A0F, [0, sdat_id as u32, 0, 0])
     } else {

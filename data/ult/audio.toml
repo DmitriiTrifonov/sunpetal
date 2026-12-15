@@ -1,0 +1,854 @@
+# Пары звука DS <-> PS2 (У7.6, tools/ult/match_audio.py; руками не править).
+version = 1
+
+[summary]
+ambient_paired = 2
+ambient_total = 2
+bgm_ds_only = 2
+bgm_high = 29
+bgm_medium = 8
+bgm_paired = 40
+bgm_per_chapter = 3
+bgm_share = 0.9091
+bgm_total = 44
+bgm_unknown = 2
+controls = 1
+disputed_rows = 69
+ds_wav_used = 0
+se_freq_total = 64
+se_high = 14
+se_medium = 7
+se_paired = 21
+se_share = 0.3281
+se_unknown = 43
+
+[[control]]
+ds_id = 200
+kind = "control"
+ps2_id = "invalid_ds_id"
+rule = "out_of_range(200>=0x47_is_valid_bgm_id;C18_F1..F3_marker_before_46)"
+
+[[bgm]]
+ds_id = 5
+ps2_kind = "pcm"
+tracks = ["pcm0:21"]
+durations = [192.0]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "conflict_resolved(post_solve_4ch=PCM0.BIN#21;C09_R08#64..69_uses_PCM2.BIN#11)"
+[bgm.per_chapter]
+C03 = "pcm0:21"
+C05 = "pcm0:21"
+C08 = "pcm0:21"
+C09 = "pcm2:11"
+C13 = "pcm0:21"
+
+[[bgm]]
+ds_id = 7
+ps2_kind = "pcm"
+tracks = ["pcm1:2"]
+durations = [105.6]
+duration_ok = true
+confidence = "medium"
+source = "y82+ds_bgm"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=2);ds_bgm_maps=A23"
+
+[[bgm]]
+ds_id = 8
+ps2_kind = "pcm"
+tracks = ["pcm0:5"]
+durations = [227.2]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=5/5;exact=4;calls=33)"
+
+[[bgm]]
+ds_id = 9
+ps2_kind = "pcm"
+tracks = ["pcm0:10"]
+durations = [220.8]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=18/18;exact=17;calls=33)"
+
+[[bgm]]
+ds_id = 11
+ps2_kind = "pcm"
+tracks = ["pcm0:3"]
+durations = [265.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=4/4;exact=3;calls=5)"
+
+[[bgm]]
+ds_id = 12
+ps2_kind = "pcm"
+tracks = ["pcm0:15"]
+durations = [246.4]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=3)"
+
+[[bgm]]
+ds_id = 13
+ps2_kind = "pcm"
+tracks = ["pcm0:23"]
+durations = [131.2]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=2)"
+
+[[bgm]]
+ds_id = 15
+ps2_kind = "pcm"
+tracks = ["pcm0:5"]
+durations = [227.2]
+duration_ok = true
+confidence = "medium"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=4/4;exact=0;calls=4)"
+
+[[bgm]]
+ds_id = 17
+ps2_kind = "pcm"
+tracks = ["pcm0:20"]
+durations = [201.6]
+duration_ok = true
+confidence = "high"
+source = "y82+ds_bgm"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=3/3;exact=3;calls=3);ds_bgm_maps=A23"
+
+[[bgm]]
+ds_id = 18
+ps2_kind = "pcm"
+tracks = ["pcm1:13"]
+durations = [201.6]
+duration_ok = true
+confidence = "high"
+source = "y82+ds_bgm"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1);ds_bgm_maps=A8"
+
+[[bgm]]
+ds_id = 19
+ps2_kind = "pcm"
+tracks = ["pcm0:11"]
+durations = [284.8]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "room_init_set(init=3,set=8);maps=A9(ch=*,rooms=9)"
+
+[[bgm]]
+ds_id = 20
+ps2_kind = "pcm"
+tracks = ["pcm0:12"]
+durations = [220.8]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=2)"
+
+[[bgm]]
+ds_id = 21
+ps2_kind = "pcm"
+tracks = ["pcm1:7"]
+durations = [48.0]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "boat_3ch_seq(C09_500/C13_BOAT/A17_30_BOAT->1st_track;ev=R08#35,R13#15,R18#54)"
+
+[[bgm]]
+ds_id = 22
+ps2_kind = "pcm"
+tracks = ["pcm0:0"]
+durations = [208.0]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "boat_island_3ch_seq(after_21+A17_31_CAVE04_1;ev=R08#37,R13#15,R18#59,R18#60)"
+
+[[bgm]]
+ds_id = 24
+ps2_kind = "pcm"
+tracks = ["pcm1:8"]
+durations = [185.6]
+duration_ok = true
+confidence = "medium"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1)"
+
+[[bgm]]
+ds_id = 25
+ps2_kind = "pcm"
+tracks = ["pcm0:14"]
+durations = [361.6]
+duration_ok = true
+confidence = "medium"
+source = "y82+ds_bgm"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1);ds_bgm_maps=A63,A82"
+
+[[bgm]]
+ds_id = 26
+ps2_kind = "pcm"
+tracks = ["pcm2:3", "pcm1:21"]
+durations = [25.6, 99.2]
+duration_ok = true
+confidence = "per_chapter"
+source = "y82"
+audio_check = "duration_only"
+rule = "different_ps2_tracks_by_chapter(C11_R11#52=PCM2.BIN#3;C15_R16#50=PCM1.BIN#21)"
+[bgm.per_chapter]
+C11 = "pcm2:3"
+C15 = "pcm1:21"
+
+[[bgm]]
+ds_id = 28
+ps2_kind = "pcm"
+tracks = ["pcm1:31"]
+durations = [137.6]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "room_init_set(init=1,set=0);maps=A23(ch=12,rooms=1)"
+
+[[bgm]]
+ds_id = 29
+ps2_kind = "pcm"
+tracks = ["pcm1:28"]
+durations = [179.2]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "room_init_set(init=1,set=3);maps=A62(ch=*,rooms=4),A71(ch=*,rooms=2),A73(ch=*,rooms=3)"
+
+[[bgm]]
+ds_id = 31
+ps2_kind = "pcm"
+tracks = ["pcm2:9"]
+durations = [128.0]
+duration_ok = true
+confidence = "medium"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=0;calls=1;multi_in_ev(2))"
+
+[[bgm]]
+ds_id = 32
+ps2_kind = "pcm"
+tracks = ["pcm2:12"]
+durations = [128.0]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1)"
+
+[[bgm]]
+ds_id = 33
+ps2_kind = "pcm"
+tracks = ["pcm1:19"]
+durations = [57.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1)"
+
+[[bgm]]
+ds_id = 34
+ps2_kind = "pcm"
+tracks = ["pcm1:12"]
+durations = [76.8]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "room_enter(A13_11:CHANGEMAP_3=A03=R13#12;R13#38_CreateScene3D(12)+PCM1.BIN#12)"
+
+[[bgm]]
+ds_id = 36
+ps2_kind = "pcm"
+tracks = ["pcm0:22"]
+durations = [150.4]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "r15_64_flag_chain(flag=-32750(set@R15#99));ds_bgm=A16(ch=14,prog:260..=309),A16(ch=*,-);also_R16_A16(3)"
+
+[[bgm]]
+ds_id = 39
+ps2_kind = "pcm"
+tracks = ["pcm1:0"]
+durations = [124.8]
+duration_ok = true
+confidence = "medium"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1)"
+
+[[bgm]]
+ds_id = 40
+ps2_kind = "pcm"
+tracks = ["pcm2:5"]
+durations = [73.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "room_enter(A15_CENTER:CHANGEMAP_60->66=R16#15;R16_evs=12,13,14,65,66,67,68)"
+
+[[bgm]]
+ds_id = 41
+ps2_kind = "pcm"
+tracks = ["pcm2:4"]
+durations = [105.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "room_enter(A17_27:CHANGEMAP_88=A88=R18#23;set_ev=R18#39->PCM2.BIN#4)"
+
+[[bgm]]
+ds_id = 43
+ps2_kind = "pcm"
+tracks = ["pcm0:16"]
+durations = [108.8]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1)"
+
+[[bgm]]
+ds_id = 44
+ps2_kind = ""
+tracks = []
+durations = []
+duration_ok = false
+confidence = "unknown"
+source = "y82"
+audio_check = "duration_only"
+rule = "C17_200_DEMO01->R18#77_has_no_Pcm_or_Seq_calls(camera_only)"
+
+[[bgm]]
+ds_id = 46
+ps2_kind = "pcm"
+tracks = ["pcm2:20", "pcm0:1"]
+durations = [313.6, 316.8]
+duration_ok = true
+confidence = "per_chapter"
+source = "y82"
+audio_check = "duration_only"
+rule = "split_by_floor_in_R19(1F_C18_F1=PCM0.BIN#1;2F_3F_C18_F2/F3=PCM2.BIN#20)"
+[bgm.per_chapter]
+C18_1F = "pcm0:1"
+C18_2F_3F = "pcm2:20"
+
+[[bgm]]
+ds_id = 47
+ps2_kind = ""
+tracks = []
+durations = []
+duration_ok = false
+confidence = "unknown"
+source = "y82"
+audio_check = "duration_only"
+rule = "C18_24->R19#128/129_and_A61(R19#0)_have_no_BGM_calls(continues_prev)"
+
+[[bgm]]
+ds_id = 48
+ps2_kind = ""
+tracks = []
+durations = []
+duration_ok = false
+confidence = "ds-only"
+source = "y82"
+audio_check = "duration_only"
+rule = "C19_01_only(DS_epilogue_chapter_C19_absent_on_PS2)"
+
+[[bgm]]
+ds_id = 49
+ps2_kind = "pcm"
+tracks = ["pcm0:28"]
+durations = [96.0]
+duration_ok = true
+confidence = "high"
+source = "y82+ds_bgm"
+audio_check = "duration_only"
+rule = "r15_64_flag_chain(flag=-32754(set@R15#91));ds_bgm=A16(ch=14,prog:180..=259)"
+
+[[bgm]]
+ds_id = 51
+ps2_kind = "pcm"
+tracks = ["pcm0:31"]
+durations = [57.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=1)"
+
+[[bgm]]
+ds_id = 52
+ps2_kind = ""
+tracks = []
+durations = []
+duration_ok = false
+confidence = "ds-only"
+source = "y82"
+audio_check = "duration_only"
+rule = "A01_03->R01#31_has_no_Pcm_Play(only_PcmMgr_fade_0/4/6)"
+
+[[bgm]]
+ds_id = 53
+ps2_kind = "pcm"
+tracks = ["pcm1:4"]
+durations = [44.8]
+duration_ok = true
+confidence = "medium"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=0;calls=1;multi_in_ev(3))"
+
+[[bgm]]
+ds_id = 56
+ps2_kind = "pcm"
+tracks = ["pcm1:15"]
+durations = [80.0]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "r15_64_flag_chain(else(before_flag_-32758));ds_bgm=A16(ch=14,prog:30..=109)"
+
+[[bgm]]
+ds_id = 57
+ps2_kind = "pcm"
+tracks = ["pcm1:9"]
+durations = [160.0]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "r15_64_flag_chain(flag=-32758(set@R15#85));ds_bgm=A16(ch=14,prog:110..=179)"
+
+[[bgm]]
+ds_id = 61
+ps2_kind = "pcm"
+tracks = ["pcm2:16"]
+durations = [83.2]
+duration_ok = true
+confidence = "medium"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=2)"
+
+[[bgm]]
+ds_id = 63
+ps2_kind = "pcm"
+tracks = ["pcm1:3"]
+durations = [41.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "conflict_resolved(false_pair_C03_02->R03#5/16;R03#8_is_PCM1.BIN#3;6/6)"
+[bgm.per_chapter]
+all = "pcm1:3"
+
+[[bgm]]
+ds_id = 64
+ps2_kind = "pcm"
+tracks = ["pcm0:29"]
+durations = [51.2]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=10/10;exact=10;calls=10)"
+
+[[bgm]]
+ds_id = 65
+ps2_kind = "pcm"
+tracks = ["pcm0:30"]
+durations = [67.2]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "conflict_resolved(puzzle_solve_6ch=PCM0.BIN#30;C09_R08#64..69_uses_PCM2.BIN#11)"
+[bgm.per_chapter]
+C01 = "pcm0:30"
+C03 = "pcm0:30"
+C05 = "pcm0:30"
+C07 = "pcm0:30"
+C08 = "pcm0:30"
+C09 = "pcm2:11"
+C17 = "pcm0:30"
+
+[[bgm]]
+ds_id = 66
+ps2_kind = "pcm"
+tracks = ["pcm2:15"]
+durations = [89.6]
+duration_ok = true
+confidence = "high"
+source = "y82"
+audio_check = "duration_only"
+rule = "y82_keep(ev_scenes=1/1;exact=1;calls=3)"
+
+[[bgm]]
+ds_id = 69
+ps2_kind = "pcm"
+tracks = ["pcm2:8", "pcm1:30"]
+durations = [76.8, 76.8]
+duration_ok = true
+confidence = "per_chapter"
+source = "y82"
+audio_check = "duration_only"
+rule = "two_76.8s_tracks_in_R11(C11_02_R11#43=PCM2.BIN#8;C11_14_R11#49=PCM1.BIN#30;R11#42_false_text)"
+[bgm.per_chapter]
+C11_02 = "pcm2:8"
+C11_14 = "pcm1:30"
+
+[[ambient]]
+ds_id = "ambient_se:281"
+ps2_kind = "pcm"
+tracks = ["pcm0:19"]
+durations = [108.8]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "ps2_stream_ambient(init=2,set=21;maps=A24(rooms=0),A79(rooms=12))"
+
+[[ambient]]
+ds_id = "ambient_se:60"
+ps2_kind = "pcm"
+tracks = ["pcm0:19"]
+durations = [108.8]
+duration_ok = true
+confidence = "high"
+source = "ds_bgm"
+audio_check = "duration_only"
+rule = "ps2_stream_ambient(init=2,set=21;maps=A78(rooms=11))"
+
+[[se]]
+ds_id = 57
+ps2_se = 121
+vab_bank = 0
+prog = 26
+note = 60
+tone_index = 416
+tone_wav = "out/export/v1/audio/vab/0/tone_416.wav"
+duration_ms = 657.1
+envelope = [0.274, 0.067, 0.048, 0.022, 0.013, 1.0, 0.788, 0.441, 0.371, 0.273, 0.195, 0.142, 0.061, 0.059, 0.04, 0.427]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=3/6;ps2_tot=3;exact=0;f1=0.67;calls=263;after_1to1;2nd=se#298(2)"
+
+[[se]]
+ds_id = 61
+ps2_se = 135
+vab_bank = 0
+prog = 41
+note = 60
+tone_index = 656
+tone_wav = "out/export/v1/audio/vab/0/tone_656.wav"
+duration_ms = 417.8
+envelope = [0.455, 0.863, 1.0, 0.93, 0.593, 0.761, 0.841, 0.85, 0.839, 0.864, 0.644, 0.619, 0.753, 0.761, 0.627, 0.675]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=13/14;ps2_tot=14;exact=0;f1=0.93;calls=20;after_1to1;2nd=se#125(10)"
+
+[[se]]
+ds_id = 62
+ps2_se = 118
+vab_bank = 0
+prog = 23
+note = 60
+tone_index = 368
+tone_wav = "out/export/v1/audio/vab/0/tone_368.wav"
+duration_ms = 167.0
+envelope = [1.0, 0.14, 0.272, 0.924, 0.356, 0.471, 0.717, 0.273, 0.802, 0.664, 0.301, 0.132, 0.117, 0.043, 0.041, 0.567]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=18/19;ps2_tot=19;exact=4;f1=0.95;calls=19;2nd=se#119(18)"
+
+[[se]]
+ds_id = 63
+ps2_se = 119
+vab_bank = 0
+prog = 24
+note = 60
+tone_index = 384
+tone_wav = "out/export/v1/audio/vab/0/tone_384.wav"
+duration_ms = 265.4
+envelope = [1.0, 0.975, 0.924, 0.89, 0.861, 0.864, 0.85, 0.854, 0.485, 0.01, 0.008, 0.007, 0.005, 0.004, 0.003, 0.004]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=19/20;ps2_tot=20;exact=4;f1=0.95;calls=20;2nd=se#118(18)"
+
+[[se]]
+ds_id = 65
+ps2_se = 278
+vab_bank = 11
+prog = 5
+note = 60
+tone_index = 80
+tone_wav = "out/export/v1/audio/vab/11/tone_080.wav"
+duration_ms = 949.8
+envelope = [1.0, 0.55, 0.363, 0.378, 0.367, 0.171, 0.092, 0.069, 0.047, 0.034, 0.04, 0.033, 0.013, 0.007, 0.004, 0.18]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=1/10;ps2_tot=1;exact=1;f1=0.18;calls=18;after_1to1;2nd=se#116(2)"
+
+[[se]]
+ds_id = 66
+ps2_se = 229
+vab_bank = 11
+prog = 6
+note = 60
+tone_index = 96
+tone_wav = "out/export/v1/audio/vab/11/tone_096.wav"
+duration_ms = 726.3
+envelope = [0.057, 0.051, 0.154, 0.077, 0.062, 0.35, 0.713, 1.0, 0.423, 0.149, 0.164, 0.047, 0.131, 0.07, 0.022, 0.269]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=1/12;ps2_tot=1;exact=1;f1=0.15;calls=25;after_1to1;2nd=se#116(2)"
+
+[[se]]
+ds_id = 67
+ps2_se = 123
+vab_bank = 0
+prog = 28
+note = 60
+tone_index = 448
+tone_wav = "out/export/v1/audio/vab/0/tone_448.wav"
+duration_ms = 196.8
+envelope = [0.138, 0.022, 0.074, 0.029, 0.131, 1.0, 0.493, 0.223, 0.114, 0.07, 0.221, 0.64, 0.296, 0.266, 0.096, 0.534]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=32/32;ps2_tot=32;exact=32;f1=1.00;calls=97;2nd=se#125(1);ds_new=11/48"
+
+[[se]]
+ds_id = 68
+ps2_se = 248
+vab_bank = 24
+prog = 3
+note = 60
+tone_index = 48
+tone_wav = "out/export/v1/audio/vab/24/tone_048.wav"
+duration_ms = 975.9
+envelope = [0.817, 0.797, 1.0, 0.98, 0.846, 0.73, 0.684, 0.58, 0.467, 0.473, 0.402, 0.438, 0.384, 0.292, 0.145, 0.236]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=20/37;ps2_tot=20;exact=0;f1=0.70;calls=113;after_1to1;2nd=se#162(2);ds_new=48/112"
+
+[[se]]
+ds_id = 135
+ps2_se = 31
+vab_bank = 2
+prog = 6
+note = 60
+tone_index = 96
+tone_wav = "out/export/v1/audio/vab/2/tone_096.wav"
+duration_ms = 406.3
+envelope = [0.511, 0.047, 0.808, 1.0, 0.172, 0.821, 0.112, 0.275, 0.713, 0.084, 0.348, 0.709, 0.775, 0.091, 0.078, 0.836]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=1/1;ps2_tot=1;exact=1;f1=1.00;calls=3"
+
+[[se]]
+ds_id = 270
+ps2_se = 190
+vab_bank = 14
+prog = 4
+note = 60
+tone_index = 64
+tone_wav = "out/export/v1/audio/vab/14/tone_064.wav"
+duration_ms = 153.0
+envelope = [0.791, 1.0, 0.738, 0.454, 0.436, 0.595, 0.441, 0.301, 0.251, 0.147, 0.081, 0.032, 0.033, 0.028, 0.015, 0.423]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=1/1;ps2_tot=1;exact=1;f1=1.00;calls=3"
+
+[[se]]
+ds_id = 295
+ps2_se = 214
+vab_bank = 19
+prog = 0
+note = 60
+tone_index = 0
+tone_wav = "out/export/v1/audio/vab/19/tone_000.wav"
+duration_ms = 1470.5
+envelope = [0.871, 0.881, 0.846, 0.843, 0.856, 0.833, 0.853, 1.0, 0.951, 0.804, 0.858, 0.94, 0.895, 0.979, 0.995, 0.922]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=1/1;ps2_tot=1;exact=1;f1=1.00;calls=3;2nd=se#215(1)"
+
+[[se]]
+ds_id = 297
+ps2_se = 116
+vab_bank = 0
+prog = 39
+note = 60
+tone_index = 624
+tone_wav = "out/export/v1/audio/vab/0/tone_624.wav"
+duration_ms = 187.9
+envelope = [1.0, 0.855, 0.822, 0.678, 0.423, 0.316, 0.465, 0.836, 0.399, 0.304, 0.134, 0.196, 0.374, 0.252, 0.309, 0.195]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=2/2;ps2_tot=6;exact=1;f1=0.50;calls=5;after_1to1"
+
+[[se]]
+ds_id = 324
+ps2_se = 116
+vab_bank = 0
+prog = 39
+note = 60
+tone_index = 624
+tone_wav = "out/export/v1/audio/vab/0/tone_624.wav"
+duration_ms = 187.9
+envelope = [1.0, 0.855, 0.822, 0.678, 0.423, 0.316, 0.465, 0.836, 0.399, 0.304, 0.134, 0.196, 0.374, 0.252, 0.309, 0.195]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=2/2;ps2_tot=6;exact=1;f1=0.50;calls=4;after_1to1;2nd=se#170(1)"
+
+[[se]]
+ds_id = 326
+ps2_se = 171
+vab_bank = 11
+prog = 2
+note = 60
+tone_index = 32
+tone_wav = "out/export/v1/audio/vab/11/tone_032.wav"
+duration_ms = 227.3
+envelope = [0.898, 0.844, 0.887, 0.808, 1.0, 0.922, 0.781, 0.623, 0.681, 0.463, 0.487, 0.423, 0.305, 0.334, 0.714, 0.513]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=6/6;ps2_tot=6;exact=6;f1=1.00;calls=12"
+
+[[se]]
+ds_id = 330
+ps2_se = 291
+vab_bank = 10
+prog = 8
+note = 60
+tone_index = 128
+tone_wav = "out/export/v1/audio/vab/10/tone_128.wav"
+duration_ms = 961.3
+envelope = [0.079, 0.242, 0.608, 0.623, 0.744, 0.777, 0.915, 1.0, 0.84, 0.664, 0.638, 0.492, 0.444, 0.346, 0.308, 0.202]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=3/3;ps2_tot=3;exact=0;f1=1.00;calls=18;after_1to1"
+
+[[se]]
+ds_id = 331
+ps2_se = 291
+vab_bank = 10
+prog = 8
+note = 60
+tone_index = 128
+tone_wav = "out/export/v1/audio/vab/10/tone_128.wav"
+duration_ms = 961.3
+envelope = [0.079, 0.242, 0.608, 0.623, 0.744, 0.777, 0.915, 1.0, 0.84, 0.664, 0.638, 0.492, 0.444, 0.346, 0.308, 0.202]
+confidence = "medium"
+audio_check = "ps2_envelope_only"
+rule = "agree=3/3;ps2_tot=3;exact=0;f1=1.00;calls=12;after_1to1"
+
+[[se]]
+ds_id = 341
+ps2_se = 206
+vab_bank = 0
+prog = 52
+note = 60
+tone_index = 832
+tone_wav = "out/export/v1/audio/vab/0/tone_832.wav"
+duration_ms = 1119.4
+envelope = [0.134, 0.133, 0.149, 0.156, 0.169, 0.177, 0.219, 0.226, 0.264, 0.238, 0.221, 0.149, 0.708, 0.762, 1.0, 0.454]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=3/3;ps2_tot=5;exact=2;f1=0.75;calls=4;2nd=se#236(3)"
+
+[[se]]
+ds_id = 342
+ps2_se = 236
+vab_bank = 21
+prog = 0
+note = 60
+tone_index = 0
+tone_wav = "out/export/v1/audio/vab/21/tone_000.wav"
+duration_ms = 1058.4
+envelope = [0.456, 0.303, 0.463, 0.954, 1.0, 0.927, 0.507, 0.352, 0.275, 0.255, 0.278, 0.187, 0.117, 0.068, 0.034, 0.273]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=3/3;ps2_tot=3;exact=2;f1=1.00;calls=5;2nd=se#206(3)"
+
+[[se]]
+ds_id = 391
+ps2_se = 248
+vab_bank = 24
+prog = 3
+note = 60
+tone_index = 48
+tone_wav = "out/export/v1/audio/vab/24/tone_048.wav"
+duration_ms = 975.9
+envelope = [0.817, 0.797, 1.0, 0.98, 0.846, 0.73, 0.684, 0.58, 0.467, 0.473, 0.402, 0.438, 0.384, 0.292, 0.145, 0.236]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=20/20;ps2_tot=20;exact=0;f1=1.00;calls=25;after_1to1;2nd=se#272(1)"
+
+[[se]]
+ds_id = 408
+ps2_se = 248
+vab_bank = 24
+prog = 3
+note = 60
+tone_index = 48
+tone_wav = "out/export/v1/audio/vab/24/tone_048.wav"
+duration_ms = 975.9
+envelope = [0.817, 0.797, 1.0, 0.98, 0.846, 0.73, 0.684, 0.58, 0.467, 0.473, 0.402, 0.438, 0.384, 0.292, 0.145, 0.236]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=20/20;ps2_tot=20;exact=0;f1=1.00;calls=50;after_1to1;2nd=se#272(1)"
+
+[[se]]
+ds_id = 409
+ps2_se = 248
+vab_bank = 24
+prog = 3
+note = 60
+tone_index = 48
+tone_wav = "out/export/v1/audio/vab/24/tone_048.wav"
+duration_ms = 975.9
+envelope = [0.817, 0.797, 1.0, 0.98, 0.846, 0.73, 0.684, 0.58, 0.467, 0.473, 0.402, 0.438, 0.384, 0.292, 0.145, 0.236]
+confidence = "high"
+audio_check = "ps2_envelope_only"
+rule = "agree=20/20;ps2_tot=20;exact=0;f1=1.00;calls=25;after_1to1;2nd=se#273(1)"

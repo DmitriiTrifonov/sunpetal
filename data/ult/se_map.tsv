@@ -1,0 +1,23 @@
+# DS PLAYSE id -> PS2 SE id and VAB tone (У7.12; pairs from sunpetal-ee Y-82/F-306).
+# ds_se	ps2_se	vab_bank	prog	note	confidence
+57	121	0	26	60	medium
+61	135	0	41	60	high
+62	118	0	23	60	high
+63	119	0	24	60	high
+65	278	11	5	60	medium
+66	229	11	6	60	medium
+67	123	0	28	60	high
+68	248	24	3	60	high
+135	31	2	6	60	high
+270	190	14	4	60	high
+295	214	19	0	60	high
+297	116	0	39	60	medium
+324	116	0	39	60	medium
+326	171	11	2	60	high
+330	291	10	8	60	medium
+331	291	10	8	60	medium
+341	206	0	52	60	high
+342	236	21	0	60	high
+391	248	24	3	60	high
+408	248	24	3	60	high
+409	248	24	3	60	high

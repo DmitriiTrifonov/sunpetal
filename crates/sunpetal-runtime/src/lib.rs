@@ -50,6 +50,7 @@ pub mod script;
 pub mod scriptvm;
 pub mod selftest;
 pub mod services;
+pub mod ultaudio;
 pub use sunpetal_data::nitrofs;
 #[cfg(feature = "debug-tools")]
 pub mod session;

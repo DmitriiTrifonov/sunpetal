@@ -91,6 +91,17 @@ impl Sound {
         Sound { regs, ch: [Channel::default(); 16], cap: [Capture::default(); 2], next: 0, out: Vec::new(), keep: false }
     }
 
+    /// Bit `n` is set when channel `n` is busy (its start bit is set).
+    pub(super) fn active_mask(&self) -> u16 {
+        let mut m = 0u16;
+        for (n, c) in self.ch.iter().enumerate() {
+            if c.cnt & 0x8000_0000 != 0 {
+                m |= 1 << n;
+            }
+        }
+        m
+    }
+
     fn reg32(&self, o: usize) -> u32 {
         u32::from_le_bytes([self.regs[o], self.regs[o + 1], self.regs[o + 2], self.regs[o + 3]])
     }

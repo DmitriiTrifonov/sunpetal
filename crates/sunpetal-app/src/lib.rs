@@ -1821,6 +1821,14 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
             }
         }
     };
+    // У7.11: PS2 music tracks from the data file's AUDI section replace the DS BGM
+    let ult_audio = match (&ring, sunpetal_runtime::ultaudio::enabled()) {
+        (Some(r), true) => cfg.data.as_deref().and_then(|d| audio::UltAudio::open(d, r.clone())),
+        _ => None,
+    };
+    if let Some(u) = &ult_audio {
+        u.install();
+    }
     *shared.goto.lock().unwrap() = o.goto.clone();
     if error.is_none() {
         emu::spawn(cfg, shared.clone(), ring.clone());

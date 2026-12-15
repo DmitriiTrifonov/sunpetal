@@ -724,6 +724,42 @@ fn poses_match_the_runtime_probes() {
 }
 
 #[test]
+fn se_map_points_at_real_vab_tones() {
+    use sunpetal_data::ps2::{lf, vab};
+    let Some(iso_path) = env("SUNPETAL_PS2_ISO") else {
+        return;
+    };
+    let mut iso = Iso::open(File::open(iso_path).unwrap()).unwrap();
+    let mut files = std::collections::HashMap::new();
+    let gdb_path = load_file(&mut iso, &mut files, "GDB.BIN");
+    let gdb_raw = &files[&gdb_path];
+    let arch = lf::parse(gdb_raw).unwrap();
+    let banks = vab::parse_lf_banks(gdb_raw).unwrap();
+    let table = include_str!("../../../data/ult/se_map.tsv");
+    let (mut rows, mut unique) = (0usize, std::collections::BTreeSet::new());
+    for line in table.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let c: Vec<&str> = line.split('\t').collect();
+        let (ps2, bank_id, prog, note): (i32, usize, usize, u8) = (c[1].parse().unwrap(), c[2].parse().unwrap(), c[3].parse().unwrap(), c[4].parse().unwrap());
+        let (vab, _, vb_idx) = &banks[bank_id];
+        let vb = arch.data(gdb_raw, *vb_idx).unwrap();
+        let tone = vab
+            .used_tones()
+            .find(|t| t.index / 16 == prog && t.min_note <= note && note <= t.max_note)
+            .unwrap_or_else(|| panic!("se {ps2}: no tone in bank {bank_id} prog {prog} note {note}"));
+        let pcm = vab::decode_vag(vab.vag_bytes(vb, tone.vag).unwrap());
+        assert!(pcm.len() > 27 && pcm.iter().any(|s| s.unsigned_abs() > 100), "se {ps2}: silent VAG");
+        rows += 1;
+        unique.insert((bank_id, prog, note));
+    }
+    eprintln!("se_map: {rows} DS ids -> {} PS2 tones", unique.len());
+    assert_eq!((rows, unique.len()), (21, 16));
+}
+
+#[test]
 fn vab_banks_match_the_export_wavs_by_sha1() {
     use sunpetal_data::ps2::{lf, sha1::sha1_hex, vab};
     let (Some(iso_path), Some(export)) = (env("SUNPETAL_PS2_ISO"), env("SUNPETAL_PS2_EXPORT")) else {

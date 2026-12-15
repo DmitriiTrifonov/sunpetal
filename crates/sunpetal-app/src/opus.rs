@@ -17,20 +17,33 @@ pub struct OpusHeader {
     pub output_gain_q8: i16,
 }
 
-/// Streaming Ogg packet reader over an in-memory byte slice (RFC 3533).
-struct OggPackets<'a> {
-    data: &'a [u8],
+/// Streaming Ogg packet reader over an owned in-memory byte buffer (RFC 3533).
+struct OggPackets {
+    data: Vec<u8>,
     pos: usize,
-    page_body: &'a [u8],
-    page_body_pos: usize,
-    segments: &'a [u8],
+    body_start: usize,
+    body_end: usize,
+    body_pos: usize,
+    seg_start: usize,
+    seg_end: usize,
     seg_idx: usize,
     pending: Vec<u8>,
 }
 
-impl<'a> OggPackets<'a> {
-    fn new(data: &'a [u8]) -> Self {
-        Self { data, pos: 0, page_body: &[], page_body_pos: 0, segments: &[], seg_idx: 0, pending: Vec::new() }
+impl OggPackets {
+    fn new(data: Vec<u8>) -> Self {
+        Self { data, pos: 0, body_start: 0, body_end: 0, body_pos: 0, seg_start: 0, seg_end: 0, seg_idx: 0, pending: Vec::new() }
+    }
+
+    fn reset(&mut self) {
+        self.pos = 0;
+        self.body_start = 0;
+        self.body_end = 0;
+        self.body_pos = 0;
+        self.seg_start = 0;
+        self.seg_end = 0;
+        self.seg_idx = 0;
+        self.pending.clear();
     }
 
     fn next_page(&mut self) -> Result<bool, String> {
@@ -49,14 +62,17 @@ impl<'a> OggPackets<'a> {
         let seg_end = seg_start + n_seg;
         let segments = self.data.get(seg_start..seg_end).ok_or("ogg: truncated segment table")?;
         let body_len: usize = segments.iter().map(|&b| b as usize).sum();
-        let body_end = seg_end + body_len;
-        let page_body = self.data.get(seg_end..body_end).ok_or("ogg: truncated page body")?;
+        let body_start = seg_end;
+        let body_end = body_start + body_len;
+        self.data.get(body_start..body_end).ok_or("ogg: truncated page body")?;
 
         self.pos = body_end;
-        self.segments = segments;
+        self.body_start = body_start;
+        self.body_end = body_end;
+        self.body_pos = 0;
+        self.seg_start = seg_start;
+        self.seg_end = seg_end;
         self.seg_idx = 0;
-        self.page_body = page_body;
-        self.page_body_pos = 0;
         Ok(true)
     }
 
@@ -64,16 +80,20 @@ impl<'a> OggPackets<'a> {
     fn next_packet(&mut self) -> Result<Option<Vec<u8>>, String> {
         self.pending.clear();
         loop {
-            while self.seg_idx >= self.segments.len() {
+            while self.seg_idx >= self.seg_end - self.seg_start {
                 if !self.next_page()? {
                     return if self.pending.is_empty() { Ok(None) } else { Err("ogg: truncated packet at EOF".into()) };
                 }
             }
-            let lacing = self.segments[self.seg_idx] as usize;
+            let lacing = self.data[self.seg_start + self.seg_idx] as usize;
             self.seg_idx += 1;
-            let seg = self.page_body.get(self.page_body_pos..self.page_body_pos + lacing).ok_or("ogg: segment past page body")?;
-            self.page_body_pos += lacing;
-            self.pending.extend_from_slice(seg);
+            let seg_start = self.body_start + self.body_pos;
+            let seg_end = seg_start + lacing;
+            if seg_end > self.body_end {
+                return Err("ogg: segment past page body".into());
+            }
+            self.body_pos += lacing;
+            self.pending.extend_from_slice(&self.data[seg_start..seg_end]);
             if lacing < 255 {
                 return Ok(Some(std::mem::take(&mut self.pending)));
             }
@@ -102,9 +122,9 @@ fn parse_opus_head(pkt: &[u8]) -> Result<OpusHeader, String> {
     Ok(OpusHeader { channels, pre_skip, output_gain_q8 })
 }
 
-/// Streaming Ogg Opus decoder over an in-memory Ogg Opus byte slice.
-pub struct OggOpusDecoder<'a> {
-    packets: OggPackets<'a>,
+/// Streaming Ogg Opus decoder over an owned in-memory Ogg Opus byte stream.
+pub struct OggOpusDecoder {
+    packets: OggPackets,
     header: OpusHeader,
     decoder: OpusDecoder,
     skip_remaining: usize,
@@ -112,9 +132,9 @@ pub struct OggOpusDecoder<'a> {
     scratch: Vec<i16>,
 }
 
-impl<'a> OggOpusDecoder<'a> {
-    pub fn new(bytes: &'a [u8]) -> Result<Self, String> {
-        let mut packets = OggPackets::new(bytes);
+impl OggOpusDecoder {
+    pub fn new(bytes: &[u8]) -> Result<Self, String> {
+        let mut packets = OggPackets::new(bytes.to_vec());
         let head_pkt = packets.next_packet()?.ok_or("opus: empty Ogg stream")?;
         let header = parse_opus_head(&head_pkt)?;
         let tags_pkt = packets.next_packet()?.ok_or("opus: missing OpusTags header")?;
@@ -124,7 +144,28 @@ impl<'a> OggOpusDecoder<'a> {
         let decoder = OpusDecoder::new(SAMPLE_RATE, usize::from(header.channels)).map_err(|e| format!("opus init: {e:?}"))?;
         let gain_scale = if header.output_gain_q8 == 0 { 1.0 } else { 10.0_f32.powf(f32::from(header.output_gain_q8) / (256.0 * 20.0)) };
         let scratch = vec![0i16; MAX_FRAME_SAMPLES * usize::from(header.channels)];
-        Ok(Self { packets, header, decoder, skip_remaining: usize::from(header.pre_skip), gain_scale, scratch })
+        packets.reset();
+        let mut dec = Self { packets, header, decoder, skip_remaining: usize::from(header.pre_skip), gain_scale, scratch };
+        dec.skip_headers()?;
+        Ok(dec)
+    }
+
+    fn skip_headers(&mut self) -> Result<(), String> {
+        let head_pkt = self.packets.next_packet()?.ok_or("opus: empty Ogg stream")?;
+        let _ = parse_opus_head(&head_pkt)?;
+        let tags_pkt = self.packets.next_packet()?.ok_or("opus: missing OpusTags header")?;
+        if tags_pkt.len() < 8 || &tags_pkt[..8] != b"OpusTags" {
+            return Err("opus: expected OpusTags packet".into());
+        }
+        Ok(())
+    }
+
+    /// Rewinds the stream to the beginning (for seamless looping).
+    pub fn reset(&mut self) -> Result<(), String> {
+        self.packets.reset();
+        self.decoder = OpusDecoder::new(SAMPLE_RATE, usize::from(self.header.channels)).map_err(|e| format!("opus init: {e:?}"))?;
+        self.skip_remaining = usize::from(self.header.pre_skip);
+        self.skip_headers()
     }
 
     pub fn header(&self) -> OpusHeader {

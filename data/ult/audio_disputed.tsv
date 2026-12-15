@@ -1,0 +1,70 @@
+kind	ds_id	ps2_guess	confidence	reason
+bgm	7	PCM1.BIN#2	medium	y82_keep(ev_scenes=1/1;exact=1;calls=2);ds_bgm_maps=A23
+bgm	15	PCM0.BIN#5	medium	y82_keep(ev_scenes=4/4;exact=0;calls=4)
+bgm	24	PCM1.BIN#8	medium	y82_keep(ev_scenes=1/1;exact=1;calls=1)
+bgm	25	PCM0.BIN#14	medium	y82_keep(ev_scenes=1/1;exact=1;calls=1);ds_bgm_maps=A63,A82
+bgm	26	PCM2.BIN#3|PCM1.BIN#21	per_chapter	different_ps2_tracks_by_chapter(C11_R11#52=PCM2.BIN#3;C15_R16#50=PCM1.BIN#21)
+bgm	31	PCM2.BIN#9	medium	y82_keep(ev_scenes=1/1;exact=0;calls=1;multi_in_ev(2))
+bgm	39	PCM1.BIN#0	medium	y82_keep(ev_scenes=1/1;exact=1;calls=1)
+bgm	44	-	unknown	C17_200_DEMO01->R18#77_has_no_Pcm_or_Seq_calls(camera_only)
+bgm	46	PCM2.BIN#20|PCM0.BIN#1	per_chapter	split_by_floor_in_R19(1F_C18_F1=PCM0.BIN#1;2F_3F_C18_F2/F3=PCM2.BIN#20)
+bgm	47	-	unknown	C18_24->R19#128/129_and_A61(R19#0)_have_no_BGM_calls(continues_prev)
+bgm	48	-	ds-only	C19_01_only(DS_epilogue_chapter_C19_absent_on_PS2)
+bgm	52	-	ds-only	A01_03->R01#31_has_no_Pcm_Play(only_PcmMgr_fade_0/4/6)
+bgm	53	PCM1.BIN#4	medium	y82_keep(ev_scenes=1/1;exact=0;calls=1;multi_in_ev(3))
+bgm	61	PCM2.BIN#16	medium	y82_keep(ev_scenes=1/1;exact=1;calls=2)
+bgm	69	PCM2.BIN#8|PCM1.BIN#30	per_chapter	two_76.8s_tracks_in_R11(C11_02_R11#43=PCM2.BIN#8;C11_14_R11#49=PCM1.BIN#30;R11#42_false_text)
+se	15	?287	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#227(1);ds_new=15/24;weak_or_ambiguous
+se	16	?287	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#227(1);ds_new=15/24;weak_or_ambiguous
+se	17	?287	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#227(1);ds_new=15/24;weak_or_ambiguous
+se	18	?287	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#227(1);ds_new=15/24;weak_or_ambiguous
+se	19	?227	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#228(1);ds_new=15/24;weak_or_ambiguous
+se	20	?227	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#228(1);ds_new=15/24;weak_or_ambiguous
+se	21	?227	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#228(1);ds_new=15/24;weak_or_ambiguous
+se	22	?227	unknown	agree=1/4;ps2_tot=1;exact=0;f1=0.40;calls=24;after_1to1;2nd=se#228(1);ds_new=15/24;weak_or_ambiguous
+se	30	?162	unknown	agree=2/10;ps2_tot=2;exact=0;f1=0.33;calls=59;after_1to1;2nd=se#158(2);ds_new=33/59;weak_or_ambiguous
+se	31	?162	unknown	agree=2/12;ps2_tot=2;exact=0;f1=0.29;calls=61;after_1to1;2nd=se#158(2);ds_new=33/61;weak_or_ambiguous
+se	32	?162	unknown	agree=2/12;ps2_tot=2;exact=0;f1=0.29;calls=61;after_1to1;2nd=se#158(2);ds_new=33/61;weak_or_ambiguous
+se	33	?162	unknown	agree=2/12;ps2_tot=2;exact=0;f1=0.29;calls=61;after_1to1;2nd=se#158(2);ds_new=33/61;weak_or_ambiguous
+se	34	?162	unknown	agree=2/12;ps2_tot=2;exact=0;f1=0.29;calls=61;after_1to1;2nd=se#158(2);ds_new=33/61;weak_or_ambiguous
+se	35	?162	unknown	agree=2/12;ps2_tot=2;exact=0;f1=0.29;calls=61;after_1to1;2nd=se#158(2);ds_new=33/61;weak_or_ambiguous
+se	54	?45	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=4;after_1to1;2nd=se#46(1);weak_or_ambiguous
+se	56	?135	unknown	agree=3/6;ps2_tot=14;exact=0;f1=0.30;calls=52;after_1to1;2nd=se#232(1);ds_new=1/8;weak_or_ambiguous
+se	57	121	medium	agree=3/6;ps2_tot=3;exact=0;f1=0.67;calls=263;after_1to1;2nd=se#298(2)
+se	58	?259	unknown	agree=1/3;ps2_tot=1;exact=0;f1=0.50;calls=259;after_1to1;2nd=se#281(1);weak_or_ambiguous
+se	60	?45	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=4;after_1to1;2nd=se#46(1);weak_or_ambiguous
+se	64	?125	unknown	agree=10/10;ps2_tot=12;exact=0;f1=0.91;calls=10;after_1to1;2nd=se#135(10);weak_or_ambiguous
+se	65	278	medium	agree=1/10;ps2_tot=1;exact=1;f1=0.18;calls=18;after_1to1;2nd=se#116(2)
+se	66	229	medium	agree=1/12;ps2_tot=1;exact=1;f1=0.15;calls=25;after_1to1;2nd=se#116(2)
+se	68	248	medium	cluster_68_391_408_409_unverified(Y-82 F-306)
+se	150	?107	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=3;after_1to1;2nd=se#114(1);weak_or_ambiguous
+se	155	?107	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=3;after_1to1;2nd=se#294(1);weak_or_ambiguous
+se	161		unknown	no_ps2_se_in_paired_events(calls=7,ds_scenes=1)
+se	171	?281	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=4;after_1to1;2nd=se#282(1);weak_or_ambiguous
+se	173		unknown	no_ps2_se_in_paired_events(calls=3,ds_scenes=1)
+se	186		unknown	no_ps2_se_in_paired_events(calls=11,ds_scenes=1)
+se	187	?298	unknown	agree=2/2;ps2_tot=2;exact=0;f1=1.00;calls=6;after_1to1;2nd=se#299(2);weak_or_ambiguous
+se	250		unknown	ds_a_only(calls=4,ds_scenes=4)
+se	253		unknown	no_ps2_se_in_paired_events(calls=6,ds_scenes=6)
+se	259	?96	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=7;after_1to1;weak_or_ambiguous
+se	281	?212	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=3;after_1to1;2nd=se#211(1);weak_or_ambiguous
+se	283	?212	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=4;after_1to1;2nd=se#211(1);weak_or_ambiguous
+se	297	116	medium	agree=2/2;ps2_tot=6;exact=1;f1=0.50;calls=5;after_1to1
+se	314	?170	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=3;after_1to1;2nd=se#116(1);weak_or_ambiguous
+se	319	?229	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=6;after_1to1;2nd=se#278(1);weak_or_ambiguous
+se	324	116	medium	agree=2/2;ps2_tot=6;exact=1;f1=0.50;calls=4;after_1to1;2nd=se#170(1)
+se	330	291	medium	agree=3/3;ps2_tot=3;exact=0;f1=1.00;calls=18;after_1to1
+se	331	291	medium	agree=3/3;ps2_tot=3;exact=0;f1=1.00;calls=12;after_1to1
+se	335		unknown	no_ps2_se_in_paired_events(calls=3,ds_scenes=2)
+se	340	?236	unknown	agree=3/3;ps2_tot=3;exact=0;f1=1.00;calls=3;2nd=se#206(3);weak_or_ambiguous
+se	359	?237	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=4;after_1to1;2nd=se#238(1);weak_or_ambiguous
+se	391	248	medium	cluster_68_391_408_409_unverified(Y-82 F-306)
+se	393		unknown	ds_a_only(calls=12,ds_scenes=3)
+se	394		unknown	ds_a_only(calls=12,ds_scenes=3)
+se	396	?274	unknown	agree=1/1;ps2_tot=2;exact=0;f1=0.67;calls=5;after_1to1;2nd=se#275(1);weak_or_ambiguous
+se	397	?259	unknown	agree=1/1;ps2_tot=1;exact=0;f1=1.00;calls=3;after_1to1;weak_or_ambiguous
+se	398		unknown	no_ps2_se_in_paired_events(calls=14,ds_scenes=7)
+se	407		unknown	ds_a_only(calls=4,ds_scenes=2)
+se	408	248	medium	cluster_68_391_408_409_unverified(Y-82 F-306)
+se	409	248	medium	cluster_68_391_408_409_unverified(Y-82 F-306)
+se	411		unknown	ds_a_only(calls=4,ds_scenes=4)
