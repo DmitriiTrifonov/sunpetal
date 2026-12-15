@@ -1013,6 +1013,57 @@ mod frame {
     }
 }
 
+/// `render-audio ROM.nds --out DIR [--seconds N] [--spec FILE] [--sseq ID[,ID...]]`
+mod render_audio {
+    use std::path::{Path, PathBuf};
+
+    use serde_json::{json, Value};
+    use sunpetal_runtime::audio_render;
+
+    pub fn cli(args: &[String]) -> Result<Value, String> {
+        let usage = "usage: sunpetal-debug render-audio ROM.nds --out DIR [--seconds N] [--spec FILE] [--sseq ID[,ID...]]";
+        let mut rom: Option<PathBuf> = None;
+        let mut out: Option<PathBuf> = None;
+        let mut spec_path: Option<PathBuf> = None;
+        let mut sseq_filter: Option<Vec<u32>> = None;
+        let mut seconds = 20.0f32;
+
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--out" => out = Some(PathBuf::from(it.next().ok_or(usage)?)),
+                "--spec" => spec_path = Some(PathBuf::from(it.next().ok_or(usage)?)),
+                "--seconds" => seconds = it.next().ok_or(usage)?.parse().map_err(|_| usage.to_string())?,
+                "--sseq" => {
+                    let s = it.next().ok_or(usage)?;
+                    let mut ids = Vec::new();
+                    for part in s.split(',').filter(|p| !p.is_empty()) {
+                        ids.push(part.parse::<u32>().map_err(|_| format!("bad sseq id: {part}"))?);
+                    }
+                    sseq_filter = Some(ids);
+                }
+                _ if rom.is_none() && !a.starts_with("--") => rom = Some(PathBuf::from(a)),
+                _ => return Err(format!("unknown argument `{a}`\n{usage}")),
+            }
+        }
+        let rom = rom.ok_or(usage)?;
+        let out = out.ok_or(usage)?;
+
+        let mut specs = if let Some(sp) = spec_path {
+            let text = std::fs::read_to_string(&sp).map_err(|e| format!("{}: {e}", sp.display()))?;
+            audio_render::parse_spec_tsv(&text, seconds)?
+        } else {
+            audio_render::sseq_specs_from_rom(&rom, seconds)?
+        };
+        if let Some(ids) = sseq_filter {
+            specs.retain(|s| ids.contains(&s.id));
+        }
+
+        let report = audio_render::render_tracks(Path::new(&rom), Path::new(&out), &specs)?;
+        serde_json::to_value(&report).map_err(|e| e.to_string()).or_else(|e| Ok(json!({"error": e})))
+    }
+}
+
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if argv.first().map(String::as_str) == Some("frame") {
@@ -1023,6 +1074,20 @@ fn main() -> ExitCode {
             }
             Err(e) => {
                 println!("{}", json!({"error": e}));
+                ExitCode::from(1)
+            }
+        };
+    }
+    if argv.first().map(String::as_str) == Some("render-audio") {
+        return match render_audio::cli(&argv[1..]) {
+            Ok(v) => {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+                // the threads' coroutines are parked: do not unwind them
+                std::process::exit(0);
+            }
+            Err(e) => {
+                println!("{}", json!({"error": e}));
+                eprintln!("{e}");
                 ExitCode::from(1)
             }
         };

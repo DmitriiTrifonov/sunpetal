@@ -1,6 +1,8 @@
 //! Runtime of statically recompiled Nintendo DS programs: the Rust side of the ABI
 //! that generated C code calls (docs/ABI.md, include/sunpetal_abi.h).
 pub mod abi;
+#[cfg(feature = "debug-tools")]
+pub mod audio_render;
 pub mod bios;
 #[cfg(feature = "debug-tools")]
 pub mod console;
