@@ -1,0 +1,4490 @@
+# Пары анимаций DS <-> PS2 (У5.3, tools/ult/match_motion.py; руками не править).
+# Ворота У5.3: доля движений главы 1 с уверенной парой >= 70 %.
+version = 1
+
+[summary]
+ds_humanoid_total = 254
+swap_total = 206
+swap_high = 139
+swap_medium = 67
+ds_only = 48
+c01_total = 21
+c01_paired = 19
+c01_share = 0.9048
+gate_70_pass = true
+
+[[motion]]
+ds_code = "M0101"
+ds_file = "Model/Motion/M0101.nsbca"
+ds_chara_id = 1
+ds_frames = 2
+ds_chapters = ["C00", "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C13", "C14", "C15", "C16", "C17", "C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 380
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0102"
+ds_file = "Model/Motion/M0102.nsbca"
+ds_chara_id = 1
+ds_frames = 30
+ds_chapters = ["C00", "C01", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "5972bea32c"
+ps2_motion_id = 382
+ps2_motion_ids = [382]
+ps2_frames = 60
+cos_pose = 0.9839
+cos_dyn = 0.8895
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0103"
+ds_file = "Model/Motion/M0103.nsbca"
+ds_chara_id = 1
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "07ee9ce527"
+ps2_motion_id = 374
+ps2_motion_ids = [374]
+ps2_frames = 40
+cos_pose = 0.9475
+cos_dyn = 0.8218
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0104"
+ds_file = "Model/Motion/M0104.nsbca"
+ds_chara_id = 1
+ds_frames = 91
+ds_chapters = ["C00", "C01"]
+status = "swap"
+confidence = "high"
+ps2_motion = "15acea9aaf"
+ps2_motion_id = 381
+ps2_motion_ids = [381]
+ps2_frames = 191
+cos_pose = 0.9808
+cos_dyn = 0.793
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0105"
+ds_file = "Model/Motion/M0105.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = ["C03"]
+status = "swap"
+confidence = "high"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0106"
+ds_file = "Model/Motion/M0106.nsbca"
+ds_chara_id = 1
+ds_frames = 9
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0107"
+ds_file = "Model/Motion/M0107.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0108"
+ds_file = "Model/Motion/M0108.nsbca"
+ds_chara_id = 1
+ds_frames = 9
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0109"
+ds_file = "Model/Motion/M0109.nsbca"
+ds_chara_id = 1
+ds_frames = 41
+ds_chapters = ["C01"]
+status = "swap"
+confidence = "high"
+ps2_motion = "5eceaba0db"
+ps2_motion_id = 358
+ps2_motion_ids = [358]
+ps2_frames = 81
+cos_pose = 0.9622
+cos_dyn = 0.8554
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0110"
+ds_file = "Model/Motion/M0110.nsbca"
+ds_chara_id = 1
+ds_frames = 61
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15", "C16", "C17", "C18"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "bf414c3e5a"
+ps2_motion_id = 313
+ps2_motion_ids = [313]
+ps2_frames = 201
+cos_pose = 0.9342
+cos_dyn = 0.2463
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0111"
+ds_file = "Model/Motion/M0111.nsbca"
+ds_chara_id = 1
+ds_frames = 41
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15", "C16", "C18"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "bf414c3e5a"
+ps2_motion_id = 313
+ps2_motion_ids = [313]
+ps2_frames = 201
+cos_pose = 0.9385
+cos_dyn = 0.5687
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0112"
+ds_file = "Model/Motion/M0112.nsbca"
+ds_chara_id = 1
+ds_frames = 216
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "3fecd1d53f"
+best_motion_id = 314
+cos_pose = 0.7605
+cos_dyn = 0.6756
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0113"
+ds_file = "Model/Motion/M0113.nsbca"
+ds_chara_id = 1
+ds_frames = 146
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C14", "C15", "C17", "C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "77726ddc2c"
+ps2_motion_id = 320
+ps2_motion_ids = [320]
+ps2_frames = 291
+cos_pose = 0.9663
+cos_dyn = 0.7949
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0114"
+ds_file = "Model/Motion/M0114.nsbca"
+ds_chara_id = 1
+ds_frames = 56
+ds_chapters = ["C01", "C03"]
+status = "swap"
+confidence = "high"
+ps2_motion = "0486f74b88"
+ps2_motion_id = 340
+ps2_motion_ids = [340]
+ps2_frames = 111
+cos_pose = 0.9901
+cos_dyn = 0.8359
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0115"
+ds_file = "Model/Motion/M0115.nsbca"
+ds_chara_id = 1
+ds_frames = 71
+ds_chapters = ["C01", "C02", "C03", "C06", "C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "444eb1776a"
+ps2_motion_id = 343
+ps2_motion_ids = [343]
+ps2_frames = 101
+cos_pose = 0.9601
+cos_dyn = 0.8427
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0116"
+ds_file = "Model/Motion/M0116.nsbca"
+ds_chara_id = 1
+ds_frames = 71
+ds_chapters = ["C01", "C02", "C03", "C06", "C11"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "8a17fcd5f2"
+ps2_motion_id = 300
+ps2_motion_ids = [300]
+ps2_frames = 71
+cos_pose = 0.8287
+cos_dyn = 0.587
+same_chara = false
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0117"
+ds_file = "Model/Motion/M0117.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "b2e869428e"
+ps2_motion_id = 369
+ps2_motion_ids = [369]
+ps2_frames = 181
+cos_pose = 0.9771
+cos_dyn = 0.8887
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0118"
+ds_file = "Model/Motion/M0118.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = ["C03", "C04"]
+status = "swap"
+confidence = "high"
+ps2_motion = "397b5f7372"
+ps2_motion_id = 368
+ps2_motion_ids = [368]
+ps2_frames = 181
+cos_pose = 0.9846
+cos_dyn = 0.9351
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0119"
+ds_file = "Model/Motion/M0119.nsbca"
+ds_chara_id = 1
+ds_frames = 71
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_motion = "fa42bce83f"
+ps2_motion_id = 312
+ps2_motion_ids = [312]
+ps2_frames = 141
+cos_pose = 0.9804
+cos_dyn = 0.8978
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0120"
+ds_file = "Model/Motion/M0120.nsbca"
+ds_chara_id = 1
+ds_frames = 71
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "0486f74b88"
+ps2_motion_id = 340
+ps2_motion_ids = [340]
+ps2_frames = 111
+cos_pose = 0.9327
+cos_dyn = 0.1417
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0121"
+ds_file = "Model/Motion/M0121.nsbca"
+ds_chara_id = 1
+ds_frames = 54
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "fa42bce83f"
+ps2_motion_id = 312
+ps2_motion_ids = [312]
+ps2_frames = 141
+cos_pose = 0.9727
+cos_dyn = 0.8184
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0122"
+ds_file = "Model/Motion/M0122.nsbca"
+ds_chara_id = 1
+ds_frames = 35
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_motion = "1b6781a34d"
+ps2_motion_id = 322
+ps2_motion_ids = [322]
+ps2_frames = 61
+cos_pose = 0.9329
+cos_dyn = 0.6602
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0123"
+ds_file = "Model/Motion/M0123.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = ["C00", "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15", "C16", "C17", "C18"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "444eb1776a"
+ps2_motion_id = 343
+ps2_motion_ids = [343]
+ps2_frames = 101
+cos_pose = 0.8986
+cos_dyn = 0.4809
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0124"
+ds_file = "Model/Motion/M0124.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = ["C03"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "8475d516f8"
+ps2_motion_id = 134
+ps2_motion_ids = [134, 364]
+ps2_frames = 251
+cos_pose = 0.8857
+cos_dyn = 0.2191
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0125"
+ds_file = "Model/Motion/M0125.nsbca"
+ds_chara_id = 1
+ds_frames = 50
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "d794cd286a"
+ps2_motion_id = 329
+ps2_motion_ids = [329]
+ps2_frames = 99
+cos_pose = 0.9662
+cos_dyn = 0.9363
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0126"
+ds_file = "Model/Motion/M0126.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "f75196af98"
+ps2_motion_id = 361
+ps2_motion_ids = [361]
+ps2_frames = 121
+cos_pose = 0.9843
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0127"
+ds_file = "Model/Motion/M0127.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15", "C16", "C17"]
+status = "swap"
+confidence = "high"
+ps2_motion = "0486f74b88"
+ps2_motion_id = 340
+ps2_motion_ids = [340]
+ps2_frames = 111
+cos_pose = 0.9737
+cos_dyn = 0.5713
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0128"
+ds_file = "Model/Motion/M0128.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C05"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "710422ee38"
+best_motion_id = 357
+cos_pose = 0.8673
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0129"
+ds_file = "Model/Motion/M0129.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "01293a18f3"
+ps2_motion_id = 353
+ps2_motion_ids = [353, 400]
+ps2_frames = 121
+cos_pose = 0.9716
+cos_dyn = 0.9172
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0130"
+ds_file = "Model/Motion/M0130.nsbca"
+ds_chara_id = 1
+ds_frames = 70
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "4fcdd490d6"
+ps2_motion_id = 342
+ps2_motion_ids = [342]
+ps2_frames = 141
+cos_pose = 0.9739
+cos_dyn = 0.9066
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0131"
+ds_file = "Model/Motion/M0131.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "high"
+ps2_motion = "cc94b2e659"
+ps2_motion_id = 337
+ps2_motion_ids = [337]
+ps2_frames = 121
+cos_pose = 0.9798
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0132"
+ds_file = "Model/Motion/M0132.nsbca"
+ds_chara_id = 1
+ds_frames = 170
+ds_chapters = ["C14", "C15", "C16", "C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "acc8c035d1"
+ps2_motion_id = 315
+ps2_motion_ids = [315]
+ps2_frames = 341
+cos_pose = 0.9703
+cos_dyn = 0.9557
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0133"
+ds_file = "Model/Motion/M0133.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0134"
+ds_file = "Model/Motion/M0134.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0135"
+ds_file = "Model/Motion/M0135.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "710422ee38"
+best_motion_id = 357
+cos_pose = 0.8675
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0136"
+ds_file = "Model/Motion/M0136.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "710422ee38"
+best_motion_id = 357
+cos_pose = 0.8676
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0137"
+ds_file = "Model/Motion/M0137.nsbca"
+ds_chara_id = 1
+ds_frames = 145
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "0d9b8af2d8"
+ps2_motion_id = 316
+ps2_motion_ids = [316]
+ps2_frames = 291
+cos_pose = 0.9426
+cos_dyn = 0.9161
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0138"
+ds_file = "Model/Motion/M0138.nsbca"
+ds_chara_id = 1
+ds_frames = 75
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "16623f94fa"
+ps2_motion_id = 323
+ps2_motion_ids = [323]
+ps2_frames = 131
+cos_pose = 0.8902
+cos_dyn = 0.8157
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0139"
+ds_file = "Model/Motion/M0139.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0140"
+ds_file = "Model/Motion/M0140.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0141"
+ds_file = "Model/Motion/M0141.nsbca"
+ds_chara_id = 1
+ds_frames = 30
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15", "C16", "C17", "C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "0486f74b88"
+ps2_motion_id = 340
+ps2_motion_ids = [340]
+ps2_frames = 111
+cos_pose = 0.9869
+cos_dyn = 0.4108
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0142"
+ds_file = "Model/Motion/M0142.nsbca"
+ds_chara_id = 1
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0143"
+ds_file = "Model/Motion/M0143.nsbca"
+ds_chara_id = 1
+ds_frames = 201
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "3fecd1d53f"
+ps2_motion_id = 314
+ps2_motion_ids = [314]
+ps2_frames = 351
+cos_pose = 0.8321
+cos_dyn = 0.7637
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0144"
+ds_file = "Model/Motion/M0144.nsbca"
+ds_chara_id = 1
+ds_frames = 35
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "9dca82f719"
+ps2_motion_id = 345
+ps2_motion_ids = [345]
+ps2_frames = 71
+cos_pose = 0.9758
+cos_dyn = 0.9169
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0145"
+ds_file = "Model/Motion/M0145.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "30628117e7"
+ps2_motion_id = 356
+ps2_motion_ids = [356]
+ps2_frames = 121
+cos_pose = 0.9859
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0146"
+ds_file = "Model/Motion/M0146.nsbca"
+ds_chara_id = 1
+ds_frames = 46
+ds_chapters = ["C11", "C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "cd99a12047"
+ps2_motion_id = 349
+ps2_motion_ids = [349]
+ps2_frames = 91
+cos_pose = 0.9764
+cos_dyn = 0.9784
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0147"
+ds_file = "Model/Motion/M0147.nsbca"
+ds_chara_id = 1
+ds_frames = 289
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "cd99a12047"
+ps2_motion_id = 349
+ps2_motion_ids = [349]
+ps2_frames = 91
+cos_pose = 0.9763
+cos_dyn = 0.978
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0148"
+ds_file = "Model/Motion/M0148.nsbca"
+ds_chara_id = 1
+ds_frames = 46
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "69f31b274f"
+ps2_motion_id = 363
+ps2_motion_ids = [363]
+ps2_frames = 91
+cos_pose = 0.9796
+cos_dyn = 0.9144
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0149"
+ds_file = "Model/Motion/M0149.nsbca"
+ds_chara_id = 1
+ds_frames = 60
+ds_chapters = ["C09", "C17"]
+status = "swap"
+confidence = "high"
+ps2_motion = "00d780721b"
+ps2_motion_id = 348
+ps2_motion_ids = [348]
+ps2_frames = 61
+cos_pose = 0.9713
+cos_dyn = 0.1348
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0150"
+ds_file = "Model/Motion/M0150.nsbca"
+ds_chara_id = 1
+ds_frames = 30
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.993
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0151"
+ds_file = "Model/Motion/M0151.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_motion = "4c0d86d472"
+ps2_motion_id = 321
+ps2_motion_ids = [321]
+ps2_frames = 181
+cos_pose = 0.9721
+cos_dyn = 0.8734
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0152"
+ds_file = "Model/Motion/M0152.nsbca"
+ds_chara_id = 1
+ds_frames = 2
+ds_chapters = ["C11", "C16", "C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "d32d504e91"
+ps2_motion_id = 339
+ps2_motion_ids = [339]
+ps2_frames = 121
+cos_pose = 0.9665
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0153"
+ds_file = "Model/Motion/M0153.nsbca"
+ds_chara_id = 1
+ds_frames = 40
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "e1ab59b68b"
+ps2_motion_id = 344
+ps2_motion_ids = [344]
+ps2_frames = 81
+cos_pose = 0.9841
+cos_dyn = 0.8605
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0154"
+ds_file = "Model/Motion/M0154.nsbca"
+ds_chara_id = 1
+ds_frames = 2
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "d107452751"
+ps2_motion_id = 326
+ps2_motion_ids = [326]
+ps2_frames = 121
+cos_pose = 0.9399
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0155"
+ds_file = "Model/Motion/M0155.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = ["C18"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "c9ca5e76b5"
+best_motion_id = 372
+cos_pose = 0.8503
+cos_dyn = 0.2759
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0156"
+ds_file = "Model/Motion/M0156.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "c9ca5e76b5"
+ps2_motion_id = 372
+ps2_motion_ids = [372]
+ps2_frames = 221
+cos_pose = 0.9277
+cos_dyn = 0.5852
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0157"
+ds_file = "Model/Motion/M0157.nsbca"
+ds_chara_id = 1
+ds_frames = 2
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_motion = "3ddf3f74e6"
+ps2_motion_id = 347
+ps2_motion_ids = [347]
+ps2_frames = 121
+cos_pose = 0.9815
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0158"
+ds_file = "Model/Motion/M0158.nsbca"
+ds_chara_id = 1
+ds_frames = 90
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "8475d516f8"
+ps2_motion_id = 134
+ps2_motion_ids = [134, 364]
+ps2_frames = 251
+cos_pose = 0.9341
+cos_dyn = 0.2419
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0201"
+ds_file = "Model/Motion/M0201.nsbca"
+ds_chara_id = 2
+ds_frames = 61
+ds_chapters = ["C01", "C03", "C04", "C05", "C07", "C08"]
+status = "swap"
+confidence = "high"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 438
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0202"
+ds_file = "Model/Motion/M0202.nsbca"
+ds_chara_id = 2
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9932
+cos_dyn = 0.9649
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0203"
+ds_file = "Model/Motion/M0203.nsbca"
+ds_chara_id = 2
+ds_frames = 18
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "5b31dfce2b"
+best_motion_id = 429
+cos_pose = 0.7329
+cos_dyn = 0.2508
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0204"
+ds_file = "Model/Motion/M0204.nsbca"
+ds_chara_id = 2
+ds_frames = 2
+ds_chapters = ["C01"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "c28cdb9c6e"
+best_motion_id = 325
+cos_pose = 0.8809
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0205"
+ds_file = "Model/Motion/M0205.nsbca"
+ds_chara_id = 2
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9244
+cos_dyn = 0.0445
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0206"
+ds_file = "Model/Motion/M0206.nsbca"
+ds_chara_id = 2
+ds_frames = 61
+ds_chapters = ["C03", "C04", "C05"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9292
+cos_dyn = 0.0803
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0207"
+ds_file = "Model/Motion/M0207.nsbca"
+ds_chara_id = 2
+ds_frames = 60
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C07", "C08", "C09", "C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "7283cf10d2"
+ps2_motion_id = 425
+ps2_motion_ids = [425]
+ps2_frames = 121
+cos_pose = 0.9887
+cos_dyn = 0.7136
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0208"
+ds_file = "Model/Motion/M0208.nsbca"
+ds_chara_id = 2
+ds_frames = 60
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "c50a8b8c31"
+ps2_motion_id = 427
+ps2_motion_ids = [427]
+ps2_frames = 115
+cos_pose = 0.9827
+cos_dyn = 0.9763
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0209"
+ds_file = "Model/Motion/M0209.nsbca"
+ds_chara_id = 2
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0210"
+ds_file = "Model/Motion/M0210.nsbca"
+ds_chara_id = 2
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0211"
+ds_file = "Model/Motion/M0211.nsbca"
+ds_chara_id = 2
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0212"
+ds_file = "Model/Motion/M0212.nsbca"
+ds_chara_id = 2
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0213"
+ds_file = "Model/Motion/M0213.nsbca"
+ds_chara_id = 2
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0214"
+ds_file = "Model/Motion/M0214.nsbca"
+ds_chara_id = 2
+ds_frames = 30
+ds_chapters = ["C03"]
+status = "swap"
+confidence = "high"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.992
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0215"
+ds_file = "Model/Motion/M0215.nsbca"
+ds_chara_id = 2
+ds_frames = 40
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "c4c9a2020c"
+ps2_motion_id = 428
+ps2_motion_ids = [428]
+ps2_frames = 81
+cos_pose = 0.9936
+cos_dyn = 0.9833
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0216"
+ds_file = "Model/Motion/M0216.nsbca"
+ds_chara_id = 2
+ds_frames = 10
+ds_chapters = ["C01", "C03"]
+status = "swap"
+confidence = "high"
+ps2_motion = "fa42bce83f"
+ps2_motion_id = 312
+ps2_motion_ids = [312]
+ps2_frames = 141
+cos_pose = 0.9529
+cos_dyn = 0.7152
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0401"
+ds_file = "Model/Motion/M0401.nsbca"
+ds_chara_id = 4
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "c2aa04ca4f"
+ps2_motion_id = 200
+ps2_motion_ids = [200]
+ps2_frames = 121
+cos_pose = 0.9863
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0402"
+ds_file = "Model/Motion/M0402.nsbca"
+ds_chara_id = 4
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "c2aa04ca4f"
+ps2_motion_id = 200
+ps2_motion_ids = [200]
+ps2_frames = 121
+cos_pose = 0.9864
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0403"
+ds_file = "Model/Motion/M0403.nsbca"
+ds_chara_id = 4
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "c2aa04ca4f"
+ps2_motion_id = 200
+ps2_motion_ids = [200]
+ps2_frames = 121
+cos_pose = 0.9864
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0404"
+ds_file = "Model/Motion/M0404.nsbca"
+ds_chara_id = 4
+ds_frames = 2
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "922717c694"
+ps2_motion_id = 199
+ps2_motion_ids = [199]
+ps2_frames = 121
+cos_pose = 0.9764
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0501"
+ds_file = "Model/Motion/M0501.nsbca"
+ds_chara_id = 5
+ds_frames = 60
+ds_chapters = ["C00", "C02", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "8bd2959fde"
+best_motion_id = 109
+cos_pose = 0.6915
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0502"
+ds_file = "Model/Motion/M0502.nsbca"
+ds_chara_id = 5
+ds_frames = 30
+ds_chapters = ["C00", "C19"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "5dda471e77"
+best_motion_id = 105
+cos_pose = 0.7406
+cos_dyn = 0.014
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0503"
+ds_file = "Model/Motion/M0503.nsbca"
+ds_chara_id = 5
+ds_frames = 91
+ds_chapters = ["C00"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6291
+cos_dyn = 0.0329
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0504"
+ds_file = "Model/Motion/M0504.nsbca"
+ds_chara_id = 5
+ds_frames = 71
+ds_chapters = ["C00", "C12", "C15"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6928
+cos_dyn = 0.3367
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0505"
+ds_file = "Model/Motion/M0505.nsbca"
+ds_chara_id = 5
+ds_frames = 91
+ds_chapters = ["C00"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "5dda471e77"
+best_motion_id = 105
+cos_pose = 0.6709
+cos_dyn = 0.0149
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0506"
+ds_file = "Model/Motion/M0506.nsbca"
+ds_chara_id = 5
+ds_frames = 181
+ds_chapters = ["C00"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "226bdaa92c"
+best_motion_id = 110
+cos_pose = 0.6985
+cos_dyn = 0.0842
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0507"
+ds_file = "Model/Motion/M0507.nsbca"
+ds_chara_id = 5
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6969
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0508"
+ds_file = "Model/Motion/M0508.nsbca"
+ds_chara_id = 5
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6969
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0509"
+ds_file = "Model/Motion/M0509.nsbca"
+ds_chara_id = 5
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6969
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0510"
+ds_file = "Model/Motion/M0510.nsbca"
+ds_chara_id = 5
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6969
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0511"
+ds_file = "Model/Motion/M0511.nsbca"
+ds_chara_id = 5
+ds_frames = 190
+ds_chapters = ["C05", "C06", "C07", "C08", "C09", "C10", "C11", "C14", "C15"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "fe2176c201"
+best_motion_id = 107
+cos_pose = 0.6873
+cos_dyn = 0.0235
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0512"
+ds_file = "Model/Motion/M0512.nsbca"
+ds_chara_id = 5
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6969
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0513"
+ds_file = "Model/Motion/M0513.nsbca"
+ds_chara_id = 5
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "66f3553e5e"
+best_motion_id = 102
+cos_pose = 0.6969
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0514"
+ds_file = "Model/Motion/M0514.nsbca"
+ds_chara_id = 5
+ds_frames = 45
+ds_chapters = ["C15"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "82fc22dd49"
+best_motion_id = 108
+cos_pose = 0.5489
+cos_dyn = 0.5911
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0601"
+ds_file = "Model/Motion/M0601.nsbca"
+ds_chara_id = 6
+ds_frames = 61
+ds_chapters = ["C00", "C04", "C19"]
+status = "swap"
+confidence = "high"
+ps2_motion = "136acd6953"
+ps2_motion_id = 263
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.9909
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0602"
+ds_file = "Model/Motion/M0602.nsbca"
+ds_chara_id = 6
+ds_frames = 61
+ds_chapters = ["C00", "C04", "C19"]
+status = "swap"
+confidence = "high"
+ps2_motion = "927b8bcd9d"
+ps2_motion_id = 258
+ps2_motion_ids = [258]
+ps2_frames = 151
+cos_pose = 0.9749
+cos_dyn = 0.8311
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0603"
+ds_file = "Model/Motion/M0603.nsbca"
+ds_chara_id = 6
+ds_frames = 12
+ds_chapters = ["C04"]
+status = "swap"
+confidence = "high"
+ps2_motion = "4f2bf19a49"
+ps2_motion_id = 260
+ps2_motion_ids = [260]
+ps2_frames = 49
+cos_pose = 0.9918
+cos_dyn = 0.2434
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0604"
+ds_file = "Model/Motion/M0604.nsbca"
+ds_chara_id = 6
+ds_frames = 30
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "8b2fd0740e"
+best_motion_id = 439
+cos_pose = 0.715
+cos_dyn = 0.627
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0605"
+ds_file = "Model/Motion/M0605.nsbca"
+ds_chara_id = 6
+ds_frames = 30
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "8a17fcd5f2"
+ps2_motion_id = 300
+ps2_motion_ids = [300]
+ps2_frames = 71
+cos_pose = 0.9576
+cos_dyn = 0.8453
+same_chara = false
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0606"
+ds_file = "Model/Motion/M0606.nsbca"
+ds_chara_id = 6
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "136acd6953"
+ps2_motion_id = 263
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.991
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0607"
+ds_file = "Model/Motion/M0607.nsbca"
+ds_chara_id = 6
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "136acd6953"
+ps2_motion_id = 263
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.991
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0608"
+ds_file = "Model/Motion/M0608.nsbca"
+ds_chara_id = 6
+ds_frames = 33
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9817
+cos_dyn = 0.94
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0701"
+ds_file = "Model/Motion/M0701.nsbca"
+ds_chara_id = 7
+ds_frames = 60
+ds_chapters = ["C01", "C05", "C07", "C11", "C15", "C16", "C17"]
+status = "swap"
+confidence = "high"
+ps2_motion = "98a4a26e9c"
+ps2_motion_id = 180
+ps2_motion_ids = [180]
+ps2_frames = 121
+cos_pose = 0.9695
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0702"
+ds_file = "Model/Motion/M0702.nsbca"
+ds_chara_id = 7
+ds_frames = 21
+ds_chapters = ["C01"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "54e584bc0a"
+best_motion_id = 327
+cos_pose = 0.8618
+cos_dyn = 0.5226
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0703"
+ds_file = "Model/Motion/M0703.nsbca"
+ds_chara_id = 7
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "98a4a26e9c"
+ps2_motion_id = 180
+ps2_motion_ids = [180]
+ps2_frames = 121
+cos_pose = 0.9696
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0704"
+ds_file = "Model/Motion/M0704.nsbca"
+ds_chara_id = 7
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "98a4a26e9c"
+ps2_motion_id = 180
+ps2_motion_ids = [180]
+ps2_frames = 121
+cos_pose = 0.9696
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0705"
+ds_file = "Model/Motion/M0705.nsbca"
+ds_chara_id = 7
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "98a4a26e9c"
+ps2_motion_id = 180
+ps2_motion_ids = [180]
+ps2_frames = 121
+cos_pose = 0.9696
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0706"
+ds_file = "Model/Motion/M0706.nsbca"
+ds_chara_id = 7
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "98a4a26e9c"
+ps2_motion_id = 180
+ps2_motion_ids = [180]
+ps2_frames = 121
+cos_pose = 0.9696
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0707"
+ds_file = "Model/Motion/M0707.nsbca"
+ds_chara_id = 7
+ds_frames = 91
+ds_chapters = ["C01"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "98a4a26e9c"
+ps2_motion_id = 180
+ps2_motion_ids = [180]
+ps2_frames = 121
+cos_pose = 0.94
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0708"
+ds_file = "Model/Motion/M0708.nsbca"
+ds_chara_id = 7
+ds_frames = 60
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "7a5d751858"
+ps2_motion_id = 181
+ps2_motion_ids = [181]
+ps2_frames = 121
+cos_pose = 0.997
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0709"
+ds_file = "Model/Motion/M0709.nsbca"
+ds_chara_id = 7
+ds_frames = 41
+ds_chapters = ["C05"]
+status = "swap"
+confidence = "high"
+ps2_motion = "ecb94263be"
+ps2_motion_id = 174
+ps2_motion_ids = [174]
+ps2_frames = 81
+cos_pose = 0.9645
+cos_dyn = 0.8738
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0710"
+ds_file = "Model/Motion/M0710.nsbca"
+ds_chara_id = 7
+ds_frames = 70
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "ea4e679bc9"
+ps2_motion_id = 166
+ps2_motion_ids = [166]
+ps2_frames = 291
+cos_pose = 0.966
+cos_dyn = 0.6401
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0711"
+ds_file = "Model/Motion/M0711.nsbca"
+ds_chara_id = 7
+ds_frames = 90
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "33ee08059c"
+ps2_motion_id = 175
+ps2_motion_ids = [175]
+ps2_frames = 181
+cos_pose = 0.9769
+cos_dyn = 0.7593
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0712"
+ds_file = "Model/Motion/M0712.nsbca"
+ds_chara_id = 7
+ds_frames = 61
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "560a35b49d"
+ps2_motion_id = 171
+ps2_motion_ids = [171]
+ps2_frames = 121
+cos_pose = 0.9956
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0713"
+ds_file = "Model/Motion/M0713.nsbca"
+ds_chara_id = 7
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "560a35b49d"
+ps2_motion_id = 171
+ps2_motion_ids = [171]
+ps2_frames = 121
+cos_pose = 0.9956
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0714"
+ds_file = "Model/Motion/M0714.nsbca"
+ds_chara_id = 7
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "560a35b49d"
+ps2_motion_id = 171
+ps2_motion_ids = [171]
+ps2_frames = 121
+cos_pose = 0.9956
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0715"
+ds_file = "Model/Motion/M0715.nsbca"
+ds_chara_id = 7
+ds_frames = 31
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9959
+cos_dyn = 0.9715
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0716"
+ds_file = "Model/Motion/M0716.nsbca"
+ds_chara_id = 7
+ds_frames = 150
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "51172561c5"
+ps2_motion_id = 173
+ps2_motion_ids = [173]
+ps2_frames = 301
+cos_pose = 0.9912
+cos_dyn = 0.9654
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0717"
+ds_file = "Model/Motion/M0717.nsbca"
+ds_chara_id = 7
+ds_frames = 70
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "b52f66972e"
+ps2_motion_id = 172
+ps2_motion_ids = [172]
+ps2_frames = 141
+cos_pose = 0.9939
+cos_dyn = 0.9589
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0718"
+ds_file = "Model/Motion/M0718.nsbca"
+ds_chara_id = 7
+ds_frames = 90
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "3e9296185b"
+ps2_motion_id = 177
+ps2_motion_ids = [177]
+ps2_frames = 181
+cos_pose = 0.957
+cos_dyn = 0.8989
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0719"
+ds_file = "Model/Motion/M0719.nsbca"
+ds_chara_id = 7
+ds_frames = 2
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_motion = "33ee08059c"
+ps2_motion_id = 175
+ps2_motion_ids = [175]
+ps2_frames = 181
+cos_pose = 0.9762
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0720"
+ds_file = "Model/Motion/M0720.nsbca"
+ds_chara_id = 7
+ds_frames = 180
+ds_chapters = ["C15", "C16", "C17"]
+status = "swap"
+confidence = "high"
+ps2_motion = "b8455dfc03"
+ps2_motion_id = 170
+ps2_motion_ids = [170]
+ps2_frames = 361
+cos_pose = 0.9922
+cos_dyn = 0.9305
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M0801"
+ds_file = "Model/Motion/M0801.nsbca"
+ds_chara_id = 8
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "6c53b574c2"
+ps2_motion_id = 159
+ps2_motion_ids = [159]
+ps2_frames = 121
+cos_pose = 0.9642
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0802"
+ds_file = "Model/Motion/M0802.nsbca"
+ds_chara_id = 8
+ds_frames = 31
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "3e6d1d6d2f"
+ps2_motion_id = 240
+ps2_motion_ids = [240]
+ps2_frames = 60
+cos_pose = 0.868
+cos_dyn = 0.7451
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0803"
+ds_file = "Model/Motion/M0803.nsbca"
+ds_chara_id = 8
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "6c53b574c2"
+ps2_motion_id = 159
+ps2_motion_ids = [159]
+ps2_frames = 121
+cos_pose = 0.9643
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0804"
+ds_file = "Model/Motion/M0804.nsbca"
+ds_chara_id = 8
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "6c53b574c2"
+ps2_motion_id = 159
+ps2_motion_ids = [159]
+ps2_frames = 121
+cos_pose = 0.9643
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0901"
+ds_file = "Model/Motion/M0901.nsbca"
+ds_chara_id = 9
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 204
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9889
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0902"
+ds_file = "Model/Motion/M0902.nsbca"
+ds_chara_id = 9
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9889
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0903"
+ds_file = "Model/Motion/M0903.nsbca"
+ds_chara_id = 9
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9889
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0904"
+ds_file = "Model/Motion/M0904.nsbca"
+ds_chara_id = 9
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9916
+cos_dyn = 0.9354
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M0905"
+ds_file = "Model/Motion/M0905.nsbca"
+ds_chara_id = 9
+ds_frames = 95
+ds_chapters = ["C01"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "fb31a0fad0"
+ps2_motion_id = 202
+ps2_motion_ids = [202]
+ps2_frames = 241
+cos_pose = 0.9183
+cos_dyn = 0.0701
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M0906"
+ds_file = "Model/Motion/M0906.nsbca"
+ds_chara_id = 9
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9889
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M0907"
+ds_file = "Model/Motion/M0907.nsbca"
+ds_chara_id = 9
+ds_frames = 9
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9889
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1001"
+ds_file = "Model/Motion/M1001.nsbca"
+ds_chara_id = 10
+ds_frames = 60
+ds_chapters = ["C04"]
+status = "swap"
+confidence = "high"
+ps2_motion = "183ae2adbb"
+ps2_motion_id = 160
+ps2_motion_ids = [160]
+ps2_frames = 121
+cos_pose = 0.9783
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1002"
+ds_file = "Model/Motion/M1002.nsbca"
+ds_chara_id = 10
+ds_frames = 60
+ds_chapters = ["C04"]
+status = "swap"
+confidence = "high"
+ps2_motion = "183ae2adbb"
+ps2_motion_id = 160
+ps2_motion_ids = [160]
+ps2_frames = 121
+cos_pose = 0.9907
+cos_dyn = 0.634
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1003"
+ds_file = "Model/Motion/M1003.nsbca"
+ds_chara_id = 10
+ds_frames = 141
+ds_chapters = ["C04"]
+status = "swap"
+confidence = "high"
+ps2_motion = "953ecab3f4"
+ps2_motion_id = 163
+ps2_motion_ids = [163]
+ps2_frames = 281
+cos_pose = 0.9878
+cos_dyn = 0.9498
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1004"
+ds_file = "Model/Motion/M1004.nsbca"
+ds_chara_id = 10
+ds_frames = 40
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "8b2fd0740e"
+ps2_motion_id = 439
+ps2_motion_ids = [439]
+ps2_frames = 61
+cos_pose = 0.9876
+cos_dyn = 0.9134
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1005"
+ds_file = "Model/Motion/M1005.nsbca"
+ds_chara_id = 10
+ds_frames = 240
+ds_chapters = ["C04"]
+status = "swap"
+confidence = "high"
+ps2_motion = "546533d92b"
+ps2_motion_id = 164
+ps2_motion_ids = [164]
+ps2_frames = 481
+cos_pose = 0.986
+cos_dyn = 0.9879
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1006"
+ds_file = "Model/Motion/M1006.nsbca"
+ds_chara_id = 10
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9919
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1007"
+ds_file = "Model/Motion/M1007.nsbca"
+ds_chara_id = 10
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9919
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1008"
+ds_file = "Model/Motion/M1008.nsbca"
+ds_chara_id = 10
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9919
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1009"
+ds_file = "Model/Motion/M1009.nsbca"
+ds_chara_id = 10
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "412d0ae1cd"
+ps2_motion_id = 165
+ps2_motion_ids = [165, 204]
+ps2_frames = 121
+cos_pose = 0.9919
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1101"
+ds_file = "Model/Motion/M1101.nsbca"
+ds_chara_id = 11
+ds_frames = 80
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "294de14ecc"
+ps2_motion_id = 194
+ps2_motion_ids = [194]
+ps2_frames = 161
+cos_pose = 0.9854
+cos_dyn = 0.5885
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1102"
+ds_file = "Model/Motion/M1102.nsbca"
+ds_chara_id = 11
+ds_frames = 75
+ds_chapters = ["C03"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "1d82b9bd31"
+ps2_motion_id = 195
+ps2_motion_ids = [195]
+ps2_frames = 140
+cos_pose = 0.8529
+cos_dyn = 0.6181
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1103"
+ds_file = "Model/Motion/M1103.nsbca"
+ds_chara_id = 11
+ds_frames = 175
+ds_chapters = ["C03"]
+status = "swap"
+confidence = "high"
+ps2_motion = "2e608d033c"
+ps2_motion_id = 193
+ps2_motion_ids = [193]
+ps2_frames = 351
+cos_pose = 0.9407
+cos_dyn = 0.8596
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1201"
+ds_file = "Model/Motion/M1201.nsbca"
+ds_chara_id = 12
+ds_frames = 30
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "dd35224fa3"
+ps2_motion_id = 153
+ps2_motion_ids = [153]
+ps2_frames = 60
+cos_pose = 0.9114
+cos_dyn = 0.8225
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1202"
+ds_file = "Model/Motion/M1202.nsbca"
+ds_chara_id = 12
+ds_frames = 75
+ds_chapters = ["C03"]
+status = "swap"
+confidence = "high"
+ps2_motion = "5a0b0ac62a"
+ps2_motion_id = 156
+ps2_motion_ids = [156]
+ps2_frames = 140
+cos_pose = 0.9256
+cos_dyn = 0.8114
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1203"
+ds_file = "Model/Motion/M1203.nsbca"
+ds_chara_id = 12
+ds_frames = 50
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "2a7457101a"
+ps2_motion_id = 154
+ps2_motion_ids = [154]
+ps2_frames = 105
+cos_pose = 0.8631
+cos_dyn = 0.8131
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1301"
+ds_file = "Model/Motion/M1301.nsbca"
+ds_chara_id = 13
+ds_frames = 61
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "f555e0f947"
+ps2_motion_id = 468
+ps2_motion_ids = [468]
+ps2_frames = 121
+cos_pose = 0.9908
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1302"
+ds_file = "Model/Motion/M1302.nsbca"
+ds_chara_id = 13
+ds_frames = 2
+ds_chapters = ["C02", "C05"]
+status = "swap"
+confidence = "high"
+ps2_motion = "c64888dd2a"
+ps2_motion_id = 460
+ps2_motion_ids = [460]
+ps2_frames = 121
+cos_pose = 0.9887
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1303"
+ds_file = "Model/Motion/M1303.nsbca"
+ds_chara_id = 13
+ds_frames = 10
+ds_chapters = ["C02", "C05"]
+status = "swap"
+confidence = "high"
+ps2_motion = "c64888dd2a"
+ps2_motion_id = 460
+ps2_motion_ids = [460]
+ps2_frames = 121
+cos_pose = 0.9887
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1304"
+ds_file = "Model/Motion/M1304.nsbca"
+ds_chara_id = 13
+ds_frames = 60
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_motion = "a0cef566b2"
+ps2_motion_id = 457
+ps2_motion_ids = [457]
+ps2_frames = 121
+cos_pose = 0.9837
+cos_dyn = 0.9342
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1305"
+ds_file = "Model/Motion/M1305.nsbca"
+ds_chara_id = 13
+ds_frames = 40
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_motion = "6baaae9500"
+ps2_motion_id = 458
+ps2_motion_ids = [458]
+ps2_frames = 80
+cos_pose = 0.9852
+cos_dyn = 0.9367
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1306"
+ds_file = "Model/Motion/M1306.nsbca"
+ds_chara_id = 13
+ds_frames = 90
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "04c6e4b887"
+ps2_motion_id = 462
+ps2_motion_ids = [462]
+ps2_frames = 121
+cos_pose = 0.952
+cos_dyn = 0.4507
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1307"
+ds_file = "Model/Motion/M1307.nsbca"
+ds_chara_id = 13
+ds_frames = 85
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "f94ed7859b"
+ps2_motion_id = 464
+ps2_motion_ids = [464]
+ps2_frames = 171
+cos_pose = 0.9778
+cos_dyn = 0.9132
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1308"
+ds_file = "Model/Motion/M1308.nsbca"
+ds_chara_id = 13
+ds_frames = 60
+ds_chapters = ["C06"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "f94ed7859b"
+best_motion_id = 464
+cos_pose = 0.8348
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1309"
+ds_file = "Model/Motion/M1309.nsbca"
+ds_chara_id = 13
+ds_frames = 60
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "11c06b3e5d"
+ps2_motion_id = 461
+ps2_motion_ids = [461]
+ps2_frames = 121
+cos_pose = 0.9905
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1310"
+ds_file = "Model/Motion/M1310.nsbca"
+ds_chara_id = 13
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "ac2366d5da"
+best_motion_id = 459
+cos_pose = 0.9261
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1311"
+ds_file = "Model/Motion/M1311.nsbca"
+ds_chara_id = 13
+ds_frames = 11
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_motion = "c64888dd2a"
+ps2_motion_id = 460
+ps2_motion_ids = [460]
+ps2_frames = 121
+cos_pose = 0.9887
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1401"
+ds_file = "Model/Motion/M1401.nsbca"
+ds_chara_id = 14
+ds_frames = 61
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "136acd6953"
+ps2_motion_id = 402
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.986
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1402"
+ds_file = "Model/Motion/M1402.nsbca"
+ds_chara_id = 14
+ds_frames = 60
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "f065adaf6d"
+best_motion_id = 397
+cos_pose = 0.8206
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M1403"
+ds_file = "Model/Motion/M1403.nsbca"
+ds_chara_id = 14
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "f065adaf6d"
+best_motion_id = 397
+cos_pose = 0.8208
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1404"
+ds_file = "Model/Motion/M1404.nsbca"
+ds_chara_id = 14
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "f065adaf6d"
+best_motion_id = 397
+cos_pose = 0.8208
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1405"
+ds_file = "Model/Motion/M1405.nsbca"
+ds_chara_id = 14
+ds_frames = 60
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "627327725e"
+ps2_motion_id = 354
+ps2_motion_ids = [354, 401]
+ps2_frames = 121
+cos_pose = 0.9738
+cos_dyn = 0.7845
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1406"
+ds_file = "Model/Motion/M1406.nsbca"
+ds_chara_id = 14
+ds_frames = 330
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_motion = "0c179b6007"
+ps2_motion_id = 399
+ps2_motion_ids = [399]
+ps2_frames = 61
+cos_pose = 0.9482
+cos_dyn = 0.1143
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1407"
+ds_file = "Model/Motion/M1407.nsbca"
+ds_chara_id = 14
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "136acd6953"
+ps2_motion_id = 263
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.986
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1408"
+ds_file = "Model/Motion/M1408.nsbca"
+ds_chara_id = 14
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "136acd6953"
+ps2_motion_id = 263
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.986
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1501"
+ds_file = "Model/Motion/M1501.nsbca"
+ds_chara_id = 15
+ds_frames = 61
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "f15c7c1cbe"
+best_motion_id = 352
+cos_pose = 0.8717
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M1502"
+ds_file = "Model/Motion/M1502.nsbca"
+ds_chara_id = 15
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "1414bd52fe"
+best_motion_id = 303
+cos_pose = 0.9071
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1503"
+ds_file = "Model/Motion/M1503.nsbca"
+ds_chara_id = 15
+ds_frames = 10
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "1414bd52fe"
+best_motion_id = 303
+cos_pose = 0.9072
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1701"
+ds_file = "Model/Motion/M1701.nsbca"
+ds_chara_id = 17
+ds_frames = 80
+ds_chapters = ["C07", "C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "462194d016"
+ps2_motion_id = 411
+ps2_motion_ids = [411]
+ps2_frames = 121
+cos_pose = 0.9941
+cos_dyn = 0.437
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1702"
+ds_file = "Model/Motion/M1702.nsbca"
+ds_chara_id = 17
+ds_frames = 50
+ds_chapters = ["C07", "C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "a462c19362"
+ps2_motion_id = 405
+ps2_motion_ids = [405]
+ps2_frames = 101
+cos_pose = 0.9754
+cos_dyn = 0.5636
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1703"
+ds_file = "Model/Motion/M1703.nsbca"
+ds_chara_id = 17
+ds_frames = 40
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "06db935c48"
+ps2_motion_id = 404
+ps2_motion_ids = [404]
+ps2_frames = 79
+cos_pose = 0.978
+cos_dyn = 0.9498
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1704"
+ds_file = "Model/Motion/M1704.nsbca"
+ds_chara_id = 17
+ds_frames = 49
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "b256f3e631"
+ps2_motion_id = 408
+ps2_motion_ids = [408]
+ps2_frames = 97
+cos_pose = 0.9813
+cos_dyn = 0.9533
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1705"
+ds_file = "Model/Motion/M1705.nsbca"
+ds_chara_id = 17
+ds_frames = 35
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "196931ce83"
+ps2_motion_id = 406
+ps2_motion_ids = [406]
+ps2_frames = 71
+cos_pose = 0.9664
+cos_dyn = 0.8889
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1706"
+ds_file = "Model/Motion/M1706.nsbca"
+ds_chara_id = 17
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "8ef45fd018"
+ps2_motion_id = 410
+ps2_motion_ids = [410]
+ps2_frames = 40
+cos_pose = 0.9881
+cos_dyn = 0.9738
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M1707"
+ds_file = "Model/Motion/M1707.nsbca"
+ds_chara_id = 17
+ds_frames = 50
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_motion = "2799002e6f"
+ps2_motion_id = 409
+ps2_motion_ids = [409]
+ps2_frames = 121
+cos_pose = 0.9789
+cos_dyn = 0.9359
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1708"
+ds_file = "Model/Motion/M1708.nsbca"
+ds_chara_id = 17
+ds_frames = 31
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "462194d016"
+ps2_motion_id = 411
+ps2_motion_ids = [411]
+ps2_frames = 121
+cos_pose = 0.9941
+cos_dyn = 0.1188
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1801"
+ds_file = "Model/Motion/M1801.nsbca"
+ds_chara_id = 18
+ds_frames = 61
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "55cd6b56ec"
+ps2_motion_id = 99
+ps2_motion_ids = [99]
+ps2_frames = 121
+cos_pose = 0.9924
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1802"
+ds_file = "Model/Motion/M1802.nsbca"
+ds_chara_id = 18
+ds_frames = 60
+ds_chapters = ["C10"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "0e860201d5"
+best_motion_id = 98
+cos_pose = 0.6506
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M1803"
+ds_file = "Model/Motion/M1803.nsbca"
+ds_chara_id = 18
+ds_frames = 100
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "2d1fe7f324"
+ps2_motion_id = 95
+ps2_motion_ids = [95]
+ps2_frames = 121
+cos_pose = 0.884
+cos_dyn = 0.3477
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1804"
+ds_file = "Model/Motion/M1804.nsbca"
+ds_chara_id = 18
+ds_frames = 31
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "6c6bb4f5dd"
+ps2_motion_id = 96
+ps2_motion_ids = [96]
+ps2_frames = 121
+cos_pose = 0.9724
+cos_dyn = 0.4845
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1901"
+ds_file = "Model/Motion/M1901.nsbca"
+ds_chara_id = 19
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "f555e0f947"
+ps2_motion_id = 468
+ps2_motion_ids = [468]
+ps2_frames = 121
+cos_pose = 0.996
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M1902"
+ds_file = "Model/Motion/M1902.nsbca"
+ds_chara_id = 19
+ds_frames = 2
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "7f168ecd39"
+ps2_motion_id = 465
+ps2_motion_ids = [465, 466]
+ps2_frames = 121
+cos_pose = 0.9801
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M1903"
+ds_file = "Model/Motion/M1903.nsbca"
+ds_chara_id = 19
+ds_frames = 8
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "high"
+ps2_motion = "07eb13e395"
+ps2_motion_id = 467
+ps2_motion_ids = [467]
+ps2_frames = 121
+cos_pose = 0.9897
+cos_dyn = 0.2117
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M1904"
+ds_file = "Model/Motion/M1904.nsbca"
+ds_chara_id = 19
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "a39b54d431"
+ps2_motion_id = 413
+ps2_motion_ids = [413]
+ps2_frames = 61
+cos_pose = 0.9478
+cos_dyn = 0.6683
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M1905"
+ds_file = "Model/Motion/M1905.nsbca"
+ds_chara_id = 19
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "dd35224fa3"
+ps2_motion_id = 153
+ps2_motion_ids = [153]
+ps2_frames = 60
+cos_pose = 0.8864
+cos_dyn = 0.748
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2001"
+ds_file = "Model/Motion/M2001.nsbca"
+ds_chara_id = 20
+ds_frames = 61
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "high"
+ps2_motion = "136acd6953"
+ps2_motion_id = 281
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.9847
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2002"
+ds_file = "Model/Motion/M2002.nsbca"
+ds_chara_id = 20
+ds_frames = 120
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "high"
+ps2_motion = "457c53904f"
+ps2_motion_id = 280
+ps2_motion_ids = [280]
+ps2_frames = 241
+cos_pose = 0.9532
+cos_dyn = 0.9271
+same_chara = false
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2003"
+ds_file = "Model/Motion/M2003.nsbca"
+ds_chara_id = 20
+ds_frames = 2
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "7f3711d52a"
+best_motion_id = 279
+cos_pose = 0.9772
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M2101"
+ds_file = "Model/Motion/M2101.nsbca"
+ds_chara_id = 21
+ds_frames = 61
+ds_chapters = ["C09", "C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "5f4ca8eb38"
+ps2_motion_id = 124
+ps2_motion_ids = [124]
+ps2_frames = 121
+cos_pose = 0.9898
+cos_dyn = -0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2102"
+ds_file = "Model/Motion/M2102.nsbca"
+ds_chara_id = 21
+ds_frames = 60
+ds_chapters = ["C09"]
+status = "swap"
+confidence = "high"
+ps2_motion = "f5d206bd9c"
+ps2_motion_id = 122
+ps2_motion_ids = [122]
+ps2_frames = 121
+cos_pose = 0.9615
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2103"
+ds_file = "Model/Motion/M2103.nsbca"
+ds_chara_id = 21
+ds_frames = 8
+ds_chapters = ["C09"]
+status = "swap"
+confidence = "high"
+ps2_motion = "f5d206bd9c"
+ps2_motion_id = 122
+ps2_motion_ids = [122]
+ps2_frames = 121
+cos_pose = 0.9617
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2104"
+ds_file = "Model/Motion/M2104.nsbca"
+ds_chara_id = 21
+ds_frames = 30
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_motion = "b208bdf715"
+ps2_motion_id = 123
+ps2_motion_ids = [123]
+ps2_frames = 121
+cos_pose = 0.9695
+cos_dyn = 0.7815
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2201"
+ds_file = "Model/Motion/M2201.nsbca"
+ds_chara_id = 22
+ds_frames = 2
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "136acd6953"
+ps2_motion_id = 302
+ps2_motion_ids = [263, 281, 294, 302, 402]
+ps2_frames = 121
+cos_pose = 0.9897
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M2202"
+ds_file = "Model/Motion/M2202.nsbca"
+ds_chara_id = 22
+ds_frames = 60
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "high"
+ps2_motion = "1142e66f9d"
+ps2_motion_id = 297
+ps2_motion_ids = [297]
+ps2_frames = 121
+cos_pose = 0.9854
+cos_dyn = 0.9651
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2203"
+ds_file = "Model/Motion/M2203.nsbca"
+ds_chara_id = 22
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "07ee9ce527"
+ps2_motion_id = 374
+ps2_motion_ids = [374]
+ps2_frames = 40
+cos_pose = 0.9679
+cos_dyn = 0.9469
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2301"
+ds_file = "Model/Motion/M2301.nsbca"
+ds_chara_id = 23
+ds_frames = 61
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.9891
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2302"
+ds_file = "Model/Motion/M2302.nsbca"
+ds_chara_id = 23
+ds_frames = 32
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "3090f4f7d4"
+ps2_motion_id = 255
+ps2_motion_ids = [255]
+ps2_frames = 60
+cos_pose = 0.9854
+cos_dyn = 0.8944
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2303"
+ds_file = "Model/Motion/M2303.nsbca"
+ds_chara_id = 23
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "deefbedff3"
+ps2_motion_id = 251
+ps2_motion_ids = [251, 437]
+ps2_frames = 40
+cos_pose = 0.977
+cos_dyn = 0.961
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2304"
+ds_file = "Model/Motion/M2304.nsbca"
+ds_chara_id = 23
+ds_frames = 91
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "20e9568744"
+ps2_motion_id = 247
+ps2_motion_ids = [247, 433]
+ps2_frames = 181
+cos_pose = 0.9887
+cos_dyn = 0.9399
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2305"
+ds_file = "Model/Motion/M2305.nsbca"
+ds_chara_id = 23
+ds_frames = 91
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "2bd62f0a69"
+ps2_motion_id = 245
+ps2_motion_ids = [245, 431]
+ps2_frames = 181
+cos_pose = 0.988
+cos_dyn = 0.9441
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2306"
+ds_file = "Model/Motion/M2306.nsbca"
+ds_chara_id = 23
+ds_frames = 10
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "d984fbcecc"
+ps2_motion_id = 242
+ps2_motion_ids = [242]
+ps2_frames = 21
+cos_pose = 0.9866
+cos_dyn = 0.9704
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2307"
+ds_file = "Model/Motion/M2307.nsbca"
+ds_chara_id = 23
+ds_frames = 16
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "a2a06cc367"
+ps2_motion_id = 209
+ps2_motion_ids = [209]
+ps2_frames = 101
+cos_pose = 0.9363
+cos_dyn = 0.2262
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2308"
+ds_file = "Model/Motion/M2308.nsbca"
+ds_chara_id = 23
+ds_frames = 50
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "a2a06cc367"
+ps2_motion_id = 209
+ps2_motion_ids = [209]
+ps2_frames = 101
+cos_pose = 0.9898
+cos_dyn = 0.9658
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2309"
+ds_file = "Model/Motion/M2309.nsbca"
+ds_chara_id = 23
+ds_frames = 53
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "9a57ade5ac"
+ps2_motion_id = 238
+ps2_motion_ids = [238]
+ps2_frames = 105
+cos_pose = 0.9788
+cos_dyn = 0.9711
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2310"
+ds_file = "Model/Motion/M2310.nsbca"
+ds_chara_id = 23
+ds_frames = 180
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "09ced9cb21"
+ps2_motion_id = 228
+ps2_motion_ids = [228]
+ps2_frames = 361
+cos_pose = 0.9884
+cos_dyn = 0.9552
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2311"
+ds_file = "Model/Motion/M2311.nsbca"
+ds_chara_id = 23
+ds_frames = 30
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "d1db64315c"
+ps2_motion_id = 236
+ps2_motion_ids = [236]
+ps2_frames = 61
+cos_pose = 0.9861
+cos_dyn = 0.9532
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2312"
+ds_file = "Model/Motion/M2312.nsbca"
+ds_chara_id = 23
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "bd5b353882"
+ps2_motion_id = 133
+ps2_motion_ids = [133]
+ps2_frames = 21
+cos_pose = 0.9221
+cos_dyn = 0.7763
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2313"
+ds_file = "Model/Motion/M2313.nsbca"
+ds_chara_id = 23
+ds_frames = 20
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "c7dc75a78d"
+best_motion_id = 217
+cos_pose = 0.9933
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2314"
+ds_file = "Model/Motion/M2314.nsbca"
+ds_chara_id = 23
+ds_frames = 31
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "c384a3ed3b"
+ps2_motion_id = 237
+ps2_motion_ids = [237]
+ps2_frames = 61
+cos_pose = 0.9547
+cos_dyn = 0.623
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2315"
+ds_file = "Model/Motion/M2315.nsbca"
+ds_chara_id = 23
+ds_frames = 61
+ds_chapters = ["C13"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "b39c59fa63"
+ps2_motion_id = 334
+ps2_motion_ids = [334]
+ps2_frames = 101
+cos_pose = 0.9306
+cos_dyn = 0.6011
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M2401"
+ds_file = "Model/Motion/M2401.nsbca"
+ds_chara_id = 24
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "20ad9c418d"
+ps2_motion_id = 253
+ps2_motion_ids = [253, 438]
+ps2_frames = 121
+cos_pose = 0.9891
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2402"
+ds_file = "Model/Motion/M2402.nsbca"
+ds_chara_id = 24
+ds_frames = 10
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "d984fbcecc"
+ps2_motion_id = 242
+ps2_motion_ids = [242]
+ps2_frames = 21
+cos_pose = 0.9866
+cos_dyn = 0.9705
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2501"
+ds_file = "Model/Motion/M2501.nsbca"
+ds_chara_id = 25
+ds_frames = 61
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "high"
+ps2_motion = "9d89b2358f"
+ps2_motion_id = 144
+ps2_motion_ids = [144, 380]
+ps2_frames = 121
+cos_pose = 0.994
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2502"
+ds_file = "Model/Motion/M2502.nsbca"
+ds_chara_id = 25
+ds_frames = 32
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "ec24d0bc9a"
+ps2_motion_id = 146
+ps2_motion_ids = [146]
+ps2_frames = 60
+cos_pose = 0.9741
+cos_dyn = 0.8988
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2503"
+ds_file = "Model/Motion/M2503.nsbca"
+ds_chara_id = 25
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "ba11801be8"
+ps2_motion_id = 142
+ps2_motion_ids = [142]
+ps2_frames = 40
+cos_pose = 0.9698
+cos_dyn = 0.9361
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2504"
+ds_file = "Model/Motion/M2504.nsbca"
+ds_chara_id = 25
+ds_frames = 35
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "480bb1028d"
+ps2_motion_id = 147
+ps2_motion_ids = [147]
+ps2_frames = 121
+cos_pose = 0.8897
+cos_dyn = 0.4603
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2505"
+ds_file = "Model/Motion/M2505.nsbca"
+ds_chara_id = 25
+ds_frames = 11
+ds_chapters = ["C12", "C18"]
+status = "swap"
+confidence = "high"
+ps2_motion = "bd5b353882"
+ps2_motion_id = 133
+ps2_motion_ids = [133]
+ps2_frames = 21
+cos_pose = 0.9891
+cos_dyn = 0.9759
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2506"
+ds_file = "Model/Motion/M2506.nsbca"
+ds_chara_id = 25
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "f47cc571bd"
+ps2_motion_id = 131
+ps2_motion_ids = [131]
+ps2_frames = 60
+cos_pose = 0.9696
+cos_dyn = 0.9773
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2507"
+ds_file = "Model/Motion/M2507.nsbca"
+ds_chara_id = 25
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "a4b142ffdd"
+ps2_motion_id = 127
+ps2_motion_ids = [127]
+ps2_frames = 40
+cos_pose = 0.9735
+cos_dyn = 0.9647
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2508"
+ds_file = "Model/Motion/M2508.nsbca"
+ds_chara_id = 25
+ds_frames = 20
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "high"
+ps2_motion = "fbe0ce873b"
+ps2_motion_id = 148
+ps2_motion_ids = [148]
+ps2_frames = 121
+cos_pose = 0.9258
+cos_dyn = 0.6759
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2509"
+ds_file = "Model/Motion/M2509.nsbca"
+ds_chara_id = 25
+ds_frames = 30
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "high"
+ps2_motion = "aa12eb116b"
+ps2_motion_id = 128
+ps2_motion_ids = [128]
+ps2_frames = 121
+cos_pose = 0.9778
+cos_dyn = 0.3497
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2701"
+ds_file = "Model/Motion/M2701.nsbca"
+ds_chara_id = 27
+ds_frames = 2
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "4e6812e01a"
+ps2_motion_id = 417
+ps2_motion_ids = [417]
+ps2_frames = 121
+cos_pose = 0.9649
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M2702"
+ds_file = "Model/Motion/M2702.nsbca"
+ds_chara_id = 27
+ds_frames = 90
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_motion = "e462a4fe4b"
+ps2_motion_id = 416
+ps2_motion_ids = [416]
+ps2_frames = 181
+cos_pose = 0.9629
+cos_dyn = 0.8182
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2703"
+ds_file = "Model/Motion/M2703.nsbca"
+ds_chara_id = 27
+ds_frames = 60
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_motion = "fb9049ceb1"
+ps2_motion_id = 415
+ps2_motion_ids = [415]
+ps2_frames = 121
+cos_pose = 0.9758
+cos_dyn = 0.6706
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2801"
+ds_file = "Model/Motion/M2801.nsbca"
+ds_chara_id = 28
+ds_frames = 71
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "e9ff0be413"
+ps2_motion_id = 192
+ps2_motion_ids = [192]
+ps2_frames = 121
+cos_pose = 0.9943
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M2802"
+ds_file = "Model/Motion/M2802.nsbca"
+ds_chara_id = 28
+ds_frames = 90
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_motion = "f057a5c657"
+ps2_motion_id = 191
+ps2_motion_ids = [191]
+ps2_frames = 181
+cos_pose = 0.9234
+cos_dyn = 0.8627
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2803"
+ds_file = "Model/Motion/M2803.nsbca"
+ds_chara_id = 28
+ds_frames = 60
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "162912394f"
+ps2_motion_id = 189
+ps2_motion_ids = [189]
+ps2_frames = 121
+cos_pose = 0.9367
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2804"
+ds_file = "Model/Motion/M2804.nsbca"
+ds_chara_id = 28
+ds_frames = 2
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_motion = "fec2b3a5ba"
+ps2_motion_id = 190
+ps2_motion_ids = [190]
+ps2_frames = 121
+cos_pose = 0.9472
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2901"
+ds_file = "Model/Motion/M2901.nsbca"
+ds_chara_id = 29
+ds_frames = 61
+ds_chapters = ["C00", "C11", "C16"]
+status = "swap"
+confidence = "high"
+ps2_motion = "6338c4ecee"
+ps2_motion_id = 393
+ps2_motion_ids = [393]
+ps2_frames = 121
+cos_pose = 0.9958
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2902"
+ds_file = "Model/Motion/M2902.nsbca"
+ds_chara_id = 29
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "5972bea32c"
+ps2_motion_id = 382
+ps2_motion_ids = [382]
+ps2_frames = 60
+cos_pose = 0.9907
+cos_dyn = 0.9319
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M2903"
+ds_file = "Model/Motion/M2903.nsbca"
+ds_chara_id = 29
+ds_frames = 30
+ds_chapters = ["C16"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "004095c132"
+ps2_motion_id = 391
+ps2_motion_ids = [391]
+ps2_frames = 61
+cos_pose = 0.9355
+cos_dyn = 0.4496
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M2904"
+ds_file = "Model/Motion/M2904.nsbca"
+ds_chara_id = 29
+ds_frames = 32
+ds_chapters = ["C16"]
+status = "swap"
+confidence = "high"
+ps2_motion = "1e67aaadd6"
+ps2_motion_id = 389
+ps2_motion_ids = [389]
+ps2_frames = 113
+cos_pose = 0.8987
+cos_dyn = 0.747
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2905"
+ds_file = "Model/Motion/M2905.nsbca"
+ds_chara_id = 29
+ds_frames = 2
+ds_chapters = ["C16"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "004095c132"
+ps2_motion_id = 391
+ps2_motion_ids = [391]
+ps2_frames = 61
+cos_pose = 0.8989
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2906"
+ds_file = "Model/Motion/M2906.nsbca"
+ds_chara_id = 29
+ds_frames = 11
+ds_chapters = ["C11", "C13"]
+status = "swap"
+confidence = "high"
+ps2_motion = "fdf4faa8af"
+ps2_motion_id = 386
+ps2_motion_ids = [386]
+ps2_frames = 31
+cos_pose = 0.9726
+cos_dyn = 0.8317
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M2907"
+ds_file = "Model/Motion/M2907.nsbca"
+ds_chara_id = 29
+ds_frames = 90
+ds_chapters = ["C00"]
+status = "swap"
+confidence = "medium"
+ps2_motion = "6338c4ecee"
+ps2_motion_id = 393
+ps2_motion_ids = [393]
+ps2_frames = 121
+cos_pose = 0.8824
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M3001"
+ds_file = "Model/Motion/M3001.nsbca"
+ds_chara_id = 30
+ds_frames = 2
+ds_chapters = ["C16", "C17"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "11c06b3e5d"
+best_motion_id = 461
+cos_pose = 0.5702
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M3002"
+ds_file = "Model/Motion/M3002.nsbca"
+ds_chara_id = 30
+ds_frames = 251
+ds_chapters = ["C16"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "11c06b3e5d"
+best_motion_id = 461
+cos_pose = 0.4899
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M3003"
+ds_file = "Model/Motion/M3003.nsbca"
+ds_chara_id = 30
+ds_frames = 60
+ds_chapters = ["C17"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "11c06b3e5d"
+best_motion_id = 461
+cos_pose = 0.5522
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M3101"
+ds_file = "Model/Motion/M3101.nsbca"
+ds_chara_id = 31
+ds_frames = 61
+ds_chapters = []
+status = "swap"
+confidence = "medium"
+ps2_motion = "ed4f304ffd"
+ps2_motion_id = 120
+ps2_motion_ids = [120]
+ps2_frames = 121
+cos_pose = 0.9958
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M3201"
+ds_file = "Model/Motion/M3201.nsbca"
+ds_chara_id = 32
+ds_frames = 40
+ds_chapters = ["C17"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "51c25485e7"
+best_motion_id = 418
+cos_pose = 0.4395
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M3202"
+ds_file = "Model/Motion/M3202.nsbca"
+ds_chara_id = 32
+ds_frames = 70
+ds_chapters = ["C17"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "51c25485e7"
+best_motion_id = 418
+cos_pose = 0.5301
+cos_dyn = 0.2699
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M3203"
+ds_file = "Model/Motion/M3203.nsbca"
+ds_chara_id = 32
+ds_frames = 2
+ds_chapters = ["C17"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "eb04bf47c3"
+best_motion_id = 419
+cos_pose = 0.469
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M3204"
+ds_file = "Model/Motion/M3204.nsbca"
+ds_chara_id = 32
+ds_frames = 60
+ds_chapters = ["C17"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "1028fa5b4c"
+best_motion_id = 420
+cos_pose = 0.5103
+cos_dyn = 0.1365
+same_chara = true
+shared_chapter = true
+len_match = true
+
+[[motion]]
+ds_code = "M3801"
+ds_file = "Model/Motion/M3801.nsbca"
+ds_chara_id = 38
+ds_frames = 2
+ds_chapters = ["C18"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "c2aa04ca4f"
+best_motion_id = 200
+cos_pose = 0.9972
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M3802"
+ds_file = "Model/Motion/M3802.nsbca"
+ds_chara_id = 38
+ds_frames = 60
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "6d8d7385e4"
+best_motion_id = 12
+cos_pose = 0.963
+cos_dyn = 0.0533
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M4801"
+ds_file = "Model/Motion/M4801.nsbca"
+ds_chara_id = 48
+ds_frames = 180
+ds_chapters = ["C02"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "fdf4faa8af"
+best_motion_id = 386
+cos_pose = 0.758
+cos_dyn = 0.3733
+same_chara = false
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M4802"
+ds_file = "Model/Motion/M4802.nsbca"
+ds_chara_id = 48
+ds_frames = 31
+ds_chapters = ["C02"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "8475d516f8"
+best_motion_id = 134
+cos_pose = 0.7077
+cos_dyn = 0.2577
+same_chara = false
+shared_chapter = true
+len_match = false
+
+[[motion]]
+ds_code = "M5301"
+ds_file = "Model/Motion/M5301.nsbca"
+ds_chara_id = 53
+ds_frames = 2
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "f555e0f947"
+ps2_motion_id = 468
+ps2_motion_ids = [468]
+ps2_frames = 121
+cos_pose = 0.9959
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M5601"
+ds_file = "Model/Motion/M5601.nsbca"
+ds_chara_id = 56
+ds_frames = 61
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "7a5d751858"
+best_motion_id = 181
+cos_pose = 0.626
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M5901"
+ds_file = "Model/Motion/M5901.nsbca"
+ds_chara_id = 59
+ds_frames = 20
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "e4ba56cac3"
+ps2_motion_id = 414
+ps2_motion_ids = [414]
+ps2_frames = 41
+cos_pose = 0.9498
+cos_dyn = 0.9225
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M6001"
+ds_file = "Model/Motion/M6001.nsbca"
+ds_chara_id = 60
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "a39b54d431"
+ps2_motion_id = 413
+ps2_motion_ids = [413]
+ps2_frames = 61
+cos_pose = 0.9466
+cos_dyn = 0.6464
+same_chara = false
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M6101"
+ds_file = "Model/Motion/M6101.nsbca"
+ds_chara_id = 61
+ds_frames = 30
+ds_chapters = []
+status = "swap"
+confidence = "high"
+ps2_motion = "21a758e201"
+ps2_motion_id = 412
+ps2_motion_ids = [412]
+ps2_frames = 61
+cos_pose = 0.9775
+cos_dyn = 0.824
+same_chara = true
+shared_chapter = false
+len_match = true
+
+[[motion]]
+ds_code = "M6501"
+ds_file = "Model/Motion/M6501.nsbca"
+ds_chara_id = 65
+ds_frames = 30
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "710422ee38"
+best_motion_id = 357
+cos_pose = 0.539
+cos_dyn = 0.0
+same_chara = true
+shared_chapter = false
+len_match = false
+
+[[motion]]
+ds_code = "M6601"
+ds_file = "Model/Motion/M6601.nsbca"
+ds_chara_id = 66
+ds_frames = 30
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "15540cbab3"
+best_motion_id = 231
+cos_pose = 0.2582
+cos_dyn = 0.0
+same_chara = false
+shared_chapter = false
+len_match = true

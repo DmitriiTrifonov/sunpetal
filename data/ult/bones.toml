@@ -1,0 +1,601 @@
+# Карта костей DS <-> стандартные кости PS2 (У5.2, tools/ult/match_bones.py; руками не править).
+# Эталон: главный герой (C001, 21 узел DS <-> c067931e66, 57 костей PS2).
+version = 1
+
+[summary]
+hero_ds_nodes = 21
+hero_ds_mapped = 19
+hero_ds_structural = 2
+hero_ps2_joints = 57
+hero_ps2_core_mapped = 15
+hero_ps2_unpaired = 42
+hero_ps2_fingers_l = 14
+hero_ps2_fingers_r = 14
+hero_ps2_cloth = 14
+humanoid_pairs_total = 41
+humanoid_ps2_core_ok = 41
+humanoid_ds_core_ok = 40
+
+[[bone]]
+ds_index = 0
+ds_name = "world_root"
+ds_parent = 0
+role = "origin"
+match_kind = "structural"
+ps2_std = -1
+ps2_joint = -1
+ds_pos = [0.0, 0.0, 0.0]
+
+[[bone]]
+ds_index = 1
+ds_name = "Bip01"
+ds_parent = 0
+role = "pelvis"
+match_kind = "direct"
+ps2_std = 0
+ps2_joint = 0
+ds_pos = [0.0, 9.3999, -0.1538]
+ps2_pos = [0.0, 9.0, 0.0]
+rest_dist = 0.428
+
+[[bone]]
+ds_index = 2
+ds_name = "Bip01_Pelvis"
+ds_parent = 1
+role = "pelvis"
+match_kind = "alias"
+ps2_std = 0
+ps2_joint = 0
+ds_pos = [0.0, 9.3999, -0.1538]
+ps2_pos = [0.0, 9.0, 0.0]
+rest_dist = 0.428
+
+[[bone]]
+ds_index = 3
+ds_name = "Bip01_Spine"
+ds_parent = 2
+role = "spine"
+match_kind = "direct"
+ps2_std = 1
+ps2_joint = 1
+ds_pos = [0.0, 10.9575, -0.1567]
+ps2_pos = [0.0, 10.6725, 0.0]
+rest_dist = 0.325
+
+[[bone]]
+ds_index = 4
+ds_name = "Bip01_L_Thigh"
+ds_parent = 3
+role = "l_thigh"
+match_kind = "direct"
+ps2_std = 14
+ps2_joint = 51
+ds_pos = [0.989, 9.3999, -0.1537]
+ps2_pos = [1.0, 9.0, -0.2]
+rest_dist = 0.403
+
+[[bone]]
+ds_index = 5
+ds_name = "Bip01_L_Calf"
+ds_parent = 4
+role = "l_calf"
+match_kind = "direct"
+ps2_std = 15
+ps2_joint = 52
+ds_pos = [0.989, 4.6958, -0.2456]
+ps2_pos = [1.2404, 4.5108, 0.0821]
+rest_dist = 0.453
+
+[[bone]]
+ds_index = 6
+ds_name = "Bip01_L_Foot"
+ds_parent = 5
+role = "l_foot"
+match_kind = "direct"
+ps2_std = 16
+ps2_joint = 53
+ds_pos = [0.989, 1.4511, -0.4304]
+ps2_pos = [1.3585, 1.5062, -0.2613]
+rest_dist = 0.41
+
+[[bone]]
+ds_index = 7
+ds_name = "Bip01_Neck"
+ds_parent = 3
+role = "head"
+match_kind = "neck_merged"
+ps2_std = 2
+ps2_joint = 4
+ds_pos = [0.0, 14.7878, -0.1547]
+ps2_pos = [0.011, 14.9254, -0.1933]
+rest_dist = 0.143
+
+[[bone]]
+ds_index = 8
+ds_name = "Bip01_Head"
+ds_parent = 7
+role = "head"
+match_kind = "direct"
+ps2_std = 2
+ps2_joint = 4
+ds_pos = [0.0, 15.4243, -0.1542]
+ps2_pos = [0.011, 14.9254, -0.1933]
+rest_dist = 0.501
+
+[[bone]]
+ds_index = 9
+ds_name = "Bip01_L_Clavicle"
+ds_parent = 7
+role = "spine"
+match_kind = "clavicle_parent"
+ps2_std = 1
+ps2_joint = 1
+ds_pos = [0.5789, 14.5027, -0.1541]
+ps2_pos = [0.0, 10.6725, 0.0]
+rest_dist = 3.877
+
+[[bone]]
+ds_index = 10
+ds_name = "Bip01_L_UpperArm"
+ds_parent = 9
+role = "l_upper_arm"
+match_kind = "direct"
+ps2_std = 7
+ps2_joint = 11
+ds_pos = [1.6821, 14.5027, -0.1541]
+ps2_pos = [1.3115, 14.2692, -0.2209]
+rest_dist = 0.443
+
+[[bone]]
+ds_index = 11
+ds_name = "Bip01_L_Forearm"
+ds_parent = 10
+role = "l_forearm"
+match_kind = "direct"
+ps2_std = 8
+ps2_joint = 12
+ds_pos = [4.1592, 14.5813, -0.1463]
+ps2_pos = [2.2926, 11.2898, -0.3681]
+rest_dist = 3.79
+
+[[bone]]
+ds_index = 12
+ds_name = "Bip01_L_Hand"
+ds_parent = 11
+role = "l_hand"
+match_kind = "direct"
+ps2_std = 9
+ps2_joint = 13
+ds_pos = [6.5023, 14.6643, -0.2238]
+ps2_pos = [2.4867, 9.1425, 0.105]
+rest_dist = 6.835
+
+[[bone]]
+ds_index = 13
+ds_name = "Bip01_R_Clavicle"
+ds_parent = 7
+role = "spine"
+match_kind = "clavicle_parent"
+ps2_std = 1
+ps2_joint = 1
+ds_pos = [-0.5789, 14.5027, -0.1541]
+ps2_pos = [0.0, 10.6725, 0.0]
+rest_dist = 3.877
+
+[[bone]]
+ds_index = 14
+ds_name = "Bip01_R_UpperArm"
+ds_parent = 13
+role = "r_upper_arm"
+match_kind = "direct"
+ps2_std = 3
+ps2_joint = 34
+ds_pos = [-1.6821, 14.5027, -0.1541]
+ps2_pos = [-1.2873, 14.2724, -0.2988]
+rest_dist = 0.479
+
+[[bone]]
+ds_index = 15
+ds_name = "Bip01_R_Forearm"
+ds_parent = 14
+role = "r_forearm"
+match_kind = "direct"
+ps2_std = 4
+ps2_joint = 35
+ds_pos = [-4.1592, 14.5813, -0.1463]
+ps2_pos = [-2.0654, 11.2352, -0.4761]
+rest_dist = 3.961
+
+[[bone]]
+ds_index = 16
+ds_name = "Bip01_R_Hand"
+ds_parent = 15
+role = "r_hand"
+match_kind = "direct"
+ps2_std = 5
+ps2_joint = 36
+ds_pos = [-6.5023, 14.6643, -0.2238]
+ps2_pos = [-2.305, 9.0909, -0.01]
+rest_dist = 6.98
+
+[[bone]]
+ds_index = 17
+ds_name = "Bip01_R_Thigh"
+ds_parent = 3
+role = "r_thigh"
+match_kind = "direct"
+ps2_std = 11
+ps2_joint = 54
+ds_pos = [-0.989, 9.3999, -0.1537]
+ps2_pos = [-1.0, 9.0, -0.2]
+rest_dist = 0.403
+
+[[bone]]
+ds_index = 18
+ds_name = "Bip01_R_Calf"
+ds_parent = 17
+role = "r_calf"
+match_kind = "direct"
+ps2_std = 12
+ps2_joint = 55
+ds_pos = [-0.989, 4.6958, -0.2456]
+ps2_pos = [-1.0456, 4.4958, -0.1854]
+rest_dist = 0.216
+
+[[bone]]
+ds_index = 19
+ds_name = "Bip01_R_Foot"
+ds_parent = 18
+role = "r_foot"
+match_kind = "direct"
+ps2_std = 13
+ps2_joint = 56
+ds_pos = [-0.989, 1.4511, -0.4304]
+ps2_pos = [-0.9544, 1.5138, -0.6945]
+rest_dist = 0.274
+
+[[bone]]
+ds_index = 20
+ds_name = "ch01"
+ds_parent = 0
+role = "mesh_holder"
+match_kind = "structural"
+ps2_std = -1
+ps2_joint = -1
+ds_pos = [0.0, 0.0, 0.0]
+
+[[ps2_unpaired]]
+ps2_joint = 2
+ps2_std = 45
+ps2_parent = 1
+group = "cloth"
+attach_std = 1
+ps2_pos = [0.0313, 13.1795, -0.9443]
+
+[[ps2_unpaired]]
+ps2_joint = 3
+ps2_std = 46
+ps2_parent = 2
+group = "cloth"
+attach_std = 1
+ps2_pos = [0.026, 11.1167, -0.9706]
+
+[[ps2_unpaired]]
+ps2_joint = 5
+ps2_std = 56
+ps2_parent = 1
+group = "cloth"
+attach_std = 1
+ps2_pos = [1.6273, 13.004, -0.1634]
+
+[[ps2_unpaired]]
+ps2_joint = 6
+ps2_std = 57
+ps2_parent = 5
+group = "cloth"
+attach_std = 1
+ps2_pos = [1.6254, 11.4148, -0.1635]
+
+[[ps2_unpaired]]
+ps2_joint = 7
+ps2_std = 58
+ps2_parent = 6
+group = "cloth"
+attach_std = 1
+ps2_pos = [1.6236, 9.9302, -0.1635]
+
+[[ps2_unpaired]]
+ps2_joint = 8
+ps2_std = 53
+ps2_parent = 1
+group = "cloth"
+attach_std = 1
+ps2_pos = [0.9221, 13.0049, 0.5484]
+
+[[ps2_unpaired]]
+ps2_joint = 9
+ps2_std = 54
+ps2_parent = 8
+group = "cloth"
+attach_std = 1
+ps2_pos = [0.9202, 11.4156, 0.5484]
+
+[[ps2_unpaired]]
+ps2_joint = 10
+ps2_std = 55
+ps2_parent = 9
+group = "cloth"
+attach_std = 1
+ps2_pos = [0.9184, 9.931, 0.5483]
+
+[[ps2_unpaired]]
+ps2_joint = 14
+ps2_std = 31
+ps2_parent = 13
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.2285, 8.5614, 0.5871]
+
+[[ps2_unpaired]]
+ps2_joint = 15
+ps2_std = 32
+ps2_parent = 14
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.0853, 8.1572, 0.7555]
+
+[[ps2_unpaired]]
+ps2_joint = 16
+ps2_std = 33
+ps2_parent = 13
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.6779, 8.1257, 0.7893]
+
+[[ps2_unpaired]]
+ps2_joint = 17
+ps2_std = 34
+ps2_parent = 16
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.6434, 7.7889, 0.7538]
+
+[[ps2_unpaired]]
+ps2_joint = 18
+ps2_std = 35
+ps2_parent = 17
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.5747, 7.4225, 0.7086]
+
+[[ps2_unpaired]]
+ps2_joint = 19
+ps2_std = 36
+ps2_parent = 13
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.7562, 8.1043, 0.4016]
+
+[[ps2_unpaired]]
+ps2_joint = 20
+ps2_std = 37
+ps2_parent = 19
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.636, 7.7395, 0.3657]
+
+[[ps2_unpaired]]
+ps2_joint = 21
+ps2_std = 38
+ps2_parent = 20
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.4161, 7.4244, 0.3097]
+
+[[ps2_unpaired]]
+ps2_joint = 22
+ps2_std = 39
+ps2_parent = 13
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.8457, 8.1242, -0.033]
+
+[[ps2_unpaired]]
+ps2_joint = 23
+ps2_std = 40
+ps2_parent = 22
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.685, 7.7782, -0.0494]
+
+[[ps2_unpaired]]
+ps2_joint = 24
+ps2_std = 41
+ps2_parent = 23
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.3932, 7.5104, -0.0935]
+
+[[ps2_unpaired]]
+ps2_joint = 25
+ps2_std = 42
+ps2_parent = 13
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.9265, 8.163, -0.4223]
+
+[[ps2_unpaired]]
+ps2_joint = 26
+ps2_std = 43
+ps2_parent = 25
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.731, 7.9056, -0.4309]
+
+[[ps2_unpaired]]
+ps2_joint = 27
+ps2_std = 44
+ps2_parent = 26
+group = "fingers_l"
+attach_std = 9
+ps2_pos = [2.4558, 7.8141, -0.4692]
+
+[[ps2_unpaired]]
+ps2_joint = 28
+ps2_std = 50
+ps2_parent = 1
+group = "cloth"
+attach_std = 1
+ps2_pos = [-1.6449, 13.0079, -0.2615]
+
+[[ps2_unpaired]]
+ps2_joint = 29
+ps2_std = 51
+ps2_parent = 28
+group = "cloth"
+attach_std = 1
+ps2_pos = [-1.6565, 11.4194, -0.3069]
+
+[[ps2_unpaired]]
+ps2_joint = 30
+ps2_std = 52
+ps2_parent = 29
+group = "cloth"
+attach_std = 1
+ps2_pos = [-1.6672, 9.9356, -0.3529]
+
+[[ps2_unpaired]]
+ps2_joint = 31
+ps2_std = 47
+ps2_parent = 1
+group = "cloth"
+attach_std = 1
+ps2_pos = [-0.9477, 13.0071, 0.4923]
+
+[[ps2_unpaired]]
+ps2_joint = 32
+ps2_std = 48
+ps2_parent = 31
+group = "cloth"
+attach_std = 1
+ps2_pos = [-0.9919, 11.4187, 0.4664]
+
+[[ps2_unpaired]]
+ps2_joint = 33
+ps2_std = 49
+ps2_parent = 32
+group = "cloth"
+attach_std = 1
+ps2_pos = [-1.0309, 9.9377, 0.3713]
+
+[[ps2_unpaired]]
+ps2_joint = 37
+ps2_std = 17
+ps2_parent = 36
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.1876, 8.4822, 0.5465]
+
+[[ps2_unpaired]]
+ps2_joint = 38
+ps2_std = 18
+ps2_parent = 37
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.1003, 8.0784, 0.7504]
+
+[[ps2_unpaired]]
+ps2_joint = 39
+ps2_std = 19
+ps2_parent = 36
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.6843, 8.0507, 0.6511]
+
+[[ps2_unpaired]]
+ps2_joint = 40
+ps2_std = 20
+ps2_parent = 39
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.6059, 7.7131, 0.6424]
+
+[[ps2_unpaired]]
+ps2_joint = 41
+ps2_std = 21
+ps2_parent = 40
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.4459, 7.3771, 0.636]
+
+[[ps2_unpaired]]
+ps2_joint = 42
+ps2_std = 22
+ps2_parent = 36
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.6665, 8.0125, 0.2572]
+
+[[ps2_unpaired]]
+ps2_joint = 43
+ps2_std = 23
+ps2_parent = 42
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.4964, 7.6688, 0.2691]
+
+[[ps2_unpaired]]
+ps2_joint = 44
+ps2_std = 24
+ps2_parent = 43
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.1849, 7.4261, 0.2832]
+
+[[ps2_unpaired]]
+ps2_joint = 45
+ps2_std = 25
+ps2_parent = 36
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.6468, 8.0136, -0.1865]
+
+[[ps2_unpaired]]
+ps2_joint = 46
+ps2_std = 26
+ps2_parent = 45
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.4416, 7.6971, -0.1489]
+
+[[ps2_unpaired]]
+ps2_joint = 47
+ps2_std = 27
+ps2_parent = 46
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.0828, 7.5338, -0.1135]
+
+[[ps2_unpaired]]
+ps2_joint = 48
+ps2_std = 28
+ps2_parent = 36
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.6294, 8.0355, -0.585]
+
+[[ps2_unpaired]]
+ps2_joint = 49
+ps2_std = 29
+ps2_parent = 48
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.3976, 7.8146, -0.5366]
+
+[[ps2_unpaired]]
+ps2_joint = 50
+ps2_std = 30
+ps2_parent = 49
+group = "fingers_r"
+attach_std = 5
+ps2_pos = [-2.1056, 7.8266, -0.5116]

@@ -166,6 +166,46 @@ pub fn identity() -> Mat {
     IDENTITY
 }
 
+/// Converts `SPM2` bones to `gig::Joint` entries sufficient for [`sample`] (`init_key` and `standard_joint`).
+pub fn joints_from_spm2(bones: &[crate::spm2::Bone]) -> Vec<Joint> {
+    bones
+        .iter()
+        .map(|b| Joint {
+            is_bone_ref: false,
+            key_no: 0,
+            child: -1,
+            next: -1,
+            standard_joint: b.standard.map_or(-1, |s| s as i16),
+            init_key: b.rest,
+        })
+        .collect()
+}
+
+/// Samples a PS2 `GIM0100` motion on an `SPM2` skeleton and returns world matrices (`Mat`) for every bone.
+pub fn world_spm2(bones: &[crate::spm2::Bone], keys: &[Key]) -> Vec<Mat> {
+    let mut w: Vec<Option<Mat>> = vec![None; bones.len()];
+    fn get(i: usize, bones: &[crate::spm2::Bone], keys: &[Key], w: &mut Vec<Option<Mat>>) -> Mat {
+        if let Some(m) = w[i] {
+            return m;
+        }
+        let m = key_matrix(&keys[i]);
+        let m = match bones[i].parent {
+            Some(p) if (p as usize) < bones.len() && (p as usize) != i => mul(&get(p as usize, bones, keys, w), &m),
+            _ => m,
+        };
+        w[i] = Some(m);
+        m
+    }
+    (0..bones.len()).map(|i| get(i, bones, keys, &mut w)).collect()
+}
+
+/// Computes world bone matrices for an `SPM2` character at `frame` of `m` via [`sample`] and [`world_spm2`].
+pub fn pose_spm2(bones: &[crate::spm2::Bone], m: &Motion, frame: f64, chara: bool) -> Vec<Mat> {
+    let joints = joints_from_spm2(bones);
+    let keys = sample(&joints, m, frame, chara);
+    world_spm2(bones, &keys)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,5 +233,46 @@ mod tests {
         assert_eq!(parents(&js), vec![-1, 0]);
         assert!(w[1][0][3].abs() < 1e-6 && (w[1][2][3] + 1.0).abs() < 1e-6);
         assert_eq!(identity()[1][1], 1.0);
+    }
+
+    #[test]
+    fn pose_spm2_matches_gig_world() {
+        let js = [
+            Joint { is_bone_ref: false, key_no: 0, child: 1, next: -1, standard_joint: 0, init_key: [0.0, 8.0, 0.0, 0.0, 0.0, 0.0] },
+            Joint { is_bone_ref: false, key_no: 0, child: -1, next: -1, standard_joint: 1, init_key: [0.0, 2.0, 0.0, 0.0, 0.0, 0.0] },
+        ];
+        let bones = [
+            crate::spm2::Bone { parent: None, standard: Some(0), ds: Some(2), rest: [0.0, 8.0, 0.0, 0.0, 0.0, 0.0] },
+            crate::spm2::Bone { parent: Some(0), standard: Some(1), ds: Some(3), rest: [0.0, 2.0, 0.0, 0.0, 0.0, 0.0] },
+        ];
+        let m = Motion {
+            bone_type: 1,
+            stp_table: vec![0, 1],
+            flags: 0,
+            range: 10,
+            joints: vec![
+                Some(super::super::gim::Joint {
+                    flag: 0,
+                    child: 1,
+                    next: 255,
+                    keys: vec![
+                        super::super::gim::Key { frame: 0, flag: 0, pos: Some([0.0, 8.5, 0.0]), rot: [0.0, 0.0, 0.0] },
+                        super::super::gim::Key { frame: 10, flag: 0, pos: Some([0.0, 9.5, 0.0]), rot: [0.0, std::f32::consts::FRAC_PI_2, 0.0] },
+                    ],
+                }),
+                Some(super::super::gim::Joint {
+                    flag: 1,
+                    child: 255,
+                    next: 255,
+                    keys: vec![
+                        super::super::gim::Key { frame: 0, flag: 0, pos: None, rot: [0.0, 0.0, 0.0] },
+                        super::super::gim::Key { frame: 10, flag: 0, pos: None, rot: [0.4, 0.0, 0.0] },
+                    ],
+                }),
+            ],
+        };
+        let w_gig = world(&js, &sample(&js, &m, 5.0, true));
+        let w_spm = pose_spm2(&bones, &m, 5.0, true);
+        assert_eq!(w_gig, w_spm);
     }
 }

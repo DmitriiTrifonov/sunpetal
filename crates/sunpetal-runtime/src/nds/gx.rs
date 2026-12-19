@@ -287,6 +287,11 @@ struct Ult {
     bones: Vec<sunpetal_data::spm2::Bone>,
     place: [f64; 12],
     unit: f64,
+    /// True for PS2 character replacements (`SUNPETAL_ULT_CHARS`, У5.4): placed under DS `world_root` (`stk_pos[0]`)
+    /// rather than a single anchor mesh's clip matrix, allowing multiple instances per frame.
+    is_char: bool,
+    /// Precomputed rest-pose bone matrices (used by `is_char` when `SUNPETAL_ULT_ANIM` is off or motion is unpaired).
+    rest_bones: Vec<[f64; 12]>,
     /// In the order of drawing (by pass).
     parts: Vec<UltPart>,
 }
@@ -304,6 +309,51 @@ struct UltPart {
     bone: Option<u16>,
     /// Each vertex: its place in the anchor mesh's space, colour (0-31), texture coordinates (texels × 16).
     tris: Vec<[UltVertex; 3]>,
+    /// For `is_char` models (У5.5): triangles in each vertex's own bone space, tagged with `(bone_idx, vertex)`.
+    char_tris: Vec<[(u16, UltVertex); 3]>,
+}
+
+/// Character animation state read from DS RAM for a drawn character (У5.5).
+#[derive(Clone, Debug)]
+struct CharAnimState {
+    code: String,
+    ds_frame: f64,
+    ds_num_frames: u16,
+}
+
+/// Replaced batch seen during the current frame build.
+struct UltSeen {
+    u: usize,
+    mesh: u16,
+    m: Mtx,
+    attr: u32,
+    polys: usize,
+    anim: Option<CharAnimState>,
+    #[cfg(feature = "debug-tools")]
+    ds_bones: Option<(Mtx, [Mtx; 21])>,
+}
+
+/// Replaced model instance queued for `ult_apply` on swap.
+struct UltAt {
+    u: usize,
+    m: Mtx,
+    attr: u32,
+    anim: Option<CharAnimState>,
+    #[cfg(feature = "debug-tools")]
+    ds_bones: Option<(Mtx, [Mtx; 21])>,
+}
+
+/// Screen-space bone comparison snapshot for a character drawn with `SUNPETAL_ULT_ANIM` (KT У5.5).
+#[cfg(feature = "debug-tools")]
+#[derive(Clone, Debug)]
+pub struct CharBonesSample {
+    pub model: String,
+    pub motion: Option<String>,
+    pub ds_frame: f64,
+    pub ps2_frame: f64,
+    pub height_px: f64,
+    /// `(name, ds_screen_xy, ps2_screen_xy)` in 256×192 top-screen pixels.
+    pub joints: Vec<(&'static str, [f64; 2], [f64; 2])>,
 }
 
 type UltVertex = ([f64; 3], [i32; 3], [i32; 2]);
@@ -367,9 +417,82 @@ fn ult_point(m: &[f64; 12], v: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|r| m[3 * r] * v[0] + m[3 * r + 1] * v[1] + m[3 * r + 2] * v[2] + m[9 + r])
 }
 
+/// Composes `m * place * diag(unit) * bone` into one column-major 4×4 clip matrix per bone (У5.5),
+/// so every vertex of `bone` transforms with a single 4×4 multiply.
+fn ult_clip_bone(m: &Mtx, place: &[f64; 12], unit: f64, bone: &[f64; 12]) -> [f64; 16] {
+    let mut a = [0.0f64; 12];
+    for r in 0..3 {
+        for c in 0..3 {
+            a[3 * r + c] = (0..3).map(|k| place[3 * r + k] * (unit * bone[3 * k + c])).sum();
+        }
+        a[9 + r] = (0..3).map(|k| place[3 * r + k] * (unit * bone[9 + k])).sum::<f64>() + place[9 + r];
+    }
+    let mut cb = [0.0f64; 16];
+    for i in 0..4 {
+        let (m0, m1, m2, m3) = (m[i] as f64, m[4 + i] as f64, m[8 + i] as f64, m[12 + i] as f64);
+        cb[i] = a[0] * m0 + a[3] * m1 + a[6] * m2;
+        cb[4 + i] = a[1] * m0 + a[4] * m1 + a[7] * m2;
+        cb[8 + i] = a[2] * m0 + a[5] * m1 + a[8] * m2;
+        cb[12 + i] = a[9] * m0 + a[10] * m1 + a[11] * m2 + m3;
+    }
+    cb
+}
+
+/// Maps DS `(ds_frame, ds_num_frames)` to a PS2 `GIM` frame in `0..=ps2_range`.
+/// Static 2-frame DS idles (e.g. `M0101` vs 121-frame PS2 breathing) advance smoothly by `swaps` at 30 fps.
+fn ult_char_ps2_frame(ds_frame: f64, ds_num_frames: u16, cm_ds_frames: u16, ps2_range: u32, swaps: u64) -> f64 {
+    if ps2_range == 0 {
+        return 0.0;
+    }
+    let denom = if ds_num_frames > 0 { ds_num_frames } else { cm_ds_frames };
+    if denom <= 2 && ps2_range > 4 {
+        ((swaps as f64) * 0.5) % (ps2_range as f64)
+    } else if denom > 0 {
+        let u = (ds_frame / denom as f64).clamp(0.0, 1.0);
+        u * ps2_range as f64
+    } else {
+        0.0
+    }
+}
+
+/// Loads the `SPCM` character motion pack when `SUNPETAL_ULT_ANIM` is set (У5.5).
+/// Accepts either a direct path to `char_motions.bin` or `1`/`true` (looks beside `SUNPETAL_ULT_CHARS`).
+fn load_char_motions() -> std::collections::HashMap<String, sunpetal_data::ps2::gim::CharMotion> {
+    let Some(val) = std::env::var_os("SUNPETAL_ULT_ANIM").filter(|v| !v.is_empty() && v != "0" && v != "false") else {
+        return Default::default();
+    };
+    let mut candidates = Vec::new();
+    let s = val.to_string_lossy();
+    if s == "1" || s == "true" {
+        if let Some(chars) = std::env::var_os("SUNPETAL_ULT_CHARS") {
+            for p in std::env::split_paths(&chars) {
+                candidates.push(p.join("char_motions.bin"));
+                if let Some(par) = p.parent() {
+                    candidates.push(par.join("char_motions.bin"));
+                }
+            }
+        }
+    } else {
+        candidates.push(std::path::PathBuf::from(val));
+    }
+    for path in candidates {
+        if !path.is_file() {
+            continue;
+        }
+        match std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e)).and_then(|d| sunpetal_data::ps2::gim::decode_char_pack(&d)) {
+            Ok(map) => {
+                eprintln!("chars: {} motions loaded from {} (SUNPETAL_ULT_ANIM)", map.len(), path.display());
+                return map;
+            }
+            Err(e) => eprintln!("chars: {}: {}", path.display(), e),
+        }
+    }
+    Default::default()
+}
+
 impl Ult {
     /// `pictures` counts the materials with a picture, over all the models (their PLTT_BASE numbers).
-    fn new(m: &sunpetal_data::spm2::Model, pictures: &mut u32) -> Option<Ult> {
+    fn new(m: &sunpetal_data::spm2::Model, pictures: &mut u32, is_char: bool) -> Option<Ult> {
         let b = m.bind.as_ref()?;
         let bones = ult_bones(&m.bones);
         let moved = crate::nativeroom::animated_bones(&b.model);
@@ -420,7 +543,6 @@ impl Ult {
                 let (_, c, uv) = vert(i);
                 texel(([v.pos[0] as f64, v.pos[1] as f64, v.pos[2] as f64], c, uv))
             };
-            let tris = ix.chunks_exact(3).filter(|t| bone_of(t).is_none()).map(|t| [texel(vert(t[0])), texel(vert(t[1])), texel(vert(t[2]))]).collect();
             // a see-through material's vertices carry its alpha (0x80 = 1.0 on the PS2); the picture's own
             // alpha comes through the texture
             let alpha = if m.materials[p.material as usize].blend == 2 {
@@ -430,13 +552,22 @@ impl Ult {
             } else {
                 31
             };
-            for &bone in &moved {
-                let own: Vec<[UltVertex; 3]> = ix.chunks_exact(3).filter(|t| bone_of(t) == Some(bone)).map(|t| [raw(t[0]), raw(t[1]), raw(t[2])]).collect();
-                if !own.is_empty() {
-                    parts.push(UltPart { key, tex, pal, alpha, bone: Some(bone), tris: own });
+            if is_char {
+                let char_tris = ix
+                    .chunks_exact(3)
+                    .map(|t| [(m.verts[t[0] as usize].bone, raw(t[0])), (m.verts[t[1] as usize].bone, raw(t[1])), (m.verts[t[2] as usize].bone, raw(t[2]))])
+                    .collect();
+                parts.push(UltPart { key, tex, pal, alpha, bone: None, tris: Vec::new(), char_tris });
+            } else {
+                let tris = ix.chunks_exact(3).filter(|t| bone_of(t).is_none()).map(|t| [texel(vert(t[0])), texel(vert(t[1])), texel(vert(t[2]))]).collect();
+                for &bone in &moved {
+                    let own: Vec<[UltVertex; 3]> = ix.chunks_exact(3).filter(|t| bone_of(t) == Some(bone)).map(|t| [raw(t[0]), raw(t[1]), raw(t[2])]).collect();
+                    if !own.is_empty() {
+                        parts.push(UltPart { key, tex, pal, alpha, bone: Some(bone), tris: own, char_tris: Vec::new() });
+                    }
                 }
+                parts.push(UltPart { key, tex, pal, alpha, bone: None, tris, char_tris: Vec::new() });
             }
-            parts.push(UltPart { key, tex, pal, alpha, bone: None, tris });
         }
         // FNV-1a over the places and the triangles
         let mut source = 0xcbf2_9ce4_8422_2325u64;
@@ -453,30 +584,44 @@ impl Ult {
             bones: m.bones.clone(),
             place,
             unit: m.unit as f64,
+            is_char,
+            rest_bones: if is_char { bones } else { Vec::new() },
             parts,
         })
     }
 
-    /// The models of `SUNPETAL_ULT_MODELS` and of the data files the app named (`set_model_files`).
+    /// The models of `SUNPETAL_ULT_MODELS`, `SUNPETAL_ULT_CHARS` (У5.4) and of the data files the app named (`set_model_files`).
     fn from_env() -> Vec<Ult> {
-        let mut paths: Vec<std::path::PathBuf> = std::env::var_os("SUNPETAL_ULT_MODELS").map(std::path::PathBuf::from).into_iter().collect();
+        let mut paths: Vec<std::path::PathBuf> = std::env::var_os("SUNPETAL_ULT_MODELS").filter(|v| !v.is_empty()).map(std::path::PathBuf::from).into_iter().collect();
         paths.extend(MODEL_FILES.lock().unwrap().iter().cloned());
         let mut pictures = 0;
         let mut all = Vec::new();
         // the mods' models first: the first model bound to a DS model is the one drawn
         let data: Vec<Option<&std::path::Path>> = paths.iter().map(|p| Some(p.as_path())).collect();
         match Ult::mod_models(&data) {
-            Ok(models) => all.extend(models.iter().filter_map(|m| Ult::new(m, &mut pictures))),
+            Ok(models) => all.extend(models.iter().filter_map(|m| Ult::new(m, &mut pictures, false))),
             Err(e) => eprintln!("models: {}", e),
         }
         for path in paths {
             match Ult::read_models(&path) {
                 Ok(models) => {
-                    let ult: Vec<Ult> = models.iter().filter_map(|m| Ult::new(m, &mut pictures)).collect();
+                    let ult: Vec<Ult> = models.iter().filter_map(|m| Ult::new(m, &mut pictures, false)).collect();
                     eprintln!("models: {} of {} from {} stand for DS models", ult.len(), models.len(), path.display());
                     all.extend(ult);
                 }
                 Err(e) => eprintln!("models: {}: {}", path.display(), e),
+            }
+        }
+        if let Some(chars) = std::env::var_os("SUNPETAL_ULT_CHARS").filter(|v| !v.is_empty()) {
+            for path in std::env::split_paths(&chars) {
+                match Ult::read_models(&path) {
+                    Ok(models) => {
+                        let ult: Vec<Ult> = models.iter().filter_map(|m| Ult::new(m, &mut pictures, true)).collect();
+                        eprintln!("chars: {} of {} from {} stand for DS characters", ult.len(), models.len(), path.display());
+                        all.extend(ult);
+                    }
+                    Err(e) => eprintln!("chars: {}: {}", path.display(), e),
+                }
             }
         }
         all
@@ -588,6 +733,7 @@ struct UltPend {
     start: usize,
     src_at: usize,
     m: Mtx,
+    root: Mtx,
     attr: u32,
     words: Vec<u32>,
 }
@@ -654,16 +800,20 @@ pub(super) struct Gx {
     swap_count: std::collections::HashMap<u32, u32>,
     swap_mtime: Option<std::time::SystemTime>,
     ult: Vec<Ult>,
+    /// Paired PS2 character motions loaded under `SUNPETAL_ULT_ANIM` (У5.5): `ds_code -> CharMotion`.
+    char_motions: std::collections::HashMap<String, sunpetal_data::ps2::gim::CharMotion>,
     /// Whether the replacements are drawn (the graphics level "ultimate"); off, the DS models stay.
     pub(super) ult_on: bool,
     files: super::modelsrc::Files,
     /// The open run of a replaced model's polygons: where it began in the list, and its entry of `ult_seen`.
     ult_open: Option<(usize, usize)>,
     ult_hide: Vec<(usize, usize)>,
-    /// The replaced batches of the frame being built: model, DS mesh, clip matrix, polygon attributes, polygons.
-    ult_seen: Vec<(usize, u16, Mtx, u32, usize)>,
+    /// The replaced batches of the frame being built.
+    ult_seen: Vec<UltSeen>,
     ult_hide_r: Vec<(usize, usize)>,
-    ult_at_r: Vec<(usize, Mtx, u32)>,
+    ult_at_r: Vec<UltAt>,
+    #[cfg(feature = "debug-tools")]
+    last_char_bones: Vec<CharBonesSample>,
     /// A replacement's polygons are going in: the DS's list limits do not hold.
     unbounded: bool,
     /// A batch that did not come by DMA, to be known by its words when it ends (`ult_pend_close`).
@@ -775,6 +925,7 @@ struct SceneBatch {
     words: Option<Vec<u32>>,
     poly: usize,
     m: Mtx,
+    root: Mtx,
     attr: u32,
 }
 
@@ -806,6 +957,7 @@ impl Gx {
         let mut g = Gx::bare();
         g.swap = ModelSwap::from_env();
         g.ult = Ult::from_env();
+        g.char_motions = load_char_motions();
         #[cfg(feature = "debug-tools")]
         {
             g.trace = Trace::from_env();
@@ -828,6 +980,7 @@ impl Gx {
             swap_count: Default::default(),
             swap_mtime: None,
             ult: Vec::new(),
+            char_motions: Default::default(),
             ult_on: true,
             files: Default::default(),
             ult_open: None,
@@ -835,6 +988,8 @@ impl Gx {
             ult_seen: Vec::new(),
             ult_hide_r: Vec::new(),
             ult_at_r: Vec::new(),
+            #[cfg(feature = "debug-tools")]
+            last_char_bones: Vec::new(),
             unbounded: false,
             ult_pend: None,
             #[cfg(feature = "debug-tools")]
@@ -951,11 +1106,37 @@ impl Gx {
     }
 
     /// The entry of `ult_seen` for these batches (made if new).
-    fn ult_seen_at(&mut self, u: usize, mesh: u16, m: Mtx, attr: u32) -> usize {
-        match self.ult_seen.iter().position(|c| c.0 == u && c.1 == mesh && c.2 == m) {
-            Some(i) => i,
+    fn ult_seen_at(&mut self, u: usize, mesh: u16, m: Mtx, attr: u32, anim: Option<CharAnimState>) -> usize {
+        match self.ult_seen.iter().position(|c| c.u == u && c.mesh == mesh && c.m == m) {
+            Some(i) => {
+                if self.ult_seen[i].anim.is_none() {
+                    self.ult_seen[i].anim = anim;
+                }
+                #[cfg(feature = "debug-tools")]
+                if self.ult[u].is_char {
+                    let mut snap = [IDENTITY; 21];
+                    snap.copy_from_slice(&self.stk_pos[..21]);
+                    self.ult_seen[i].ds_bones = Some((self.mtx_proj, snap));
+                }
+                i
+            }
             None => {
-                self.ult_seen.push((u, mesh, m, attr, 0));
+                #[cfg(feature = "debug-tools")]
+                let ds_bones = self.ult[u].is_char.then(|| {
+                    let mut snap = [IDENTITY; 21];
+                    snap.copy_from_slice(&self.stk_pos[..21]);
+                    (self.mtx_proj, snap)
+                });
+                self.ult_seen.push(UltSeen {
+                    u,
+                    mesh,
+                    m,
+                    attr,
+                    polys: 0,
+                    anim,
+                    #[cfg(feature = "debug-tools")]
+                    ds_bones,
+                });
                 self.ult_seen.len() - 1
             }
         }
@@ -967,7 +1148,7 @@ impl Gx {
             let n = self.build.polys.len();
             if n > s0 {
                 self.ult_hide.push((s0, n));
-                self.ult_seen[i].4 += n - s0;
+                self.ult_seen[i].polys += n - s0;
             }
         }
     }
@@ -980,6 +1161,33 @@ impl Gx {
         let pos = self.mtx_pos;
         mult44(&mut self.mtx_clip, &pos);
         self.clip_dirty = false;
+    }
+
+    /// Clip matrix for DS character root (`world_root` in `stk_pos[0]`, or `Bip01_Pelvis` in `stk_pos[2]` when a
+    /// cutscene animation moves the skeleton away from `world_root` via root motion).
+    fn root_clip(&self) -> Mtx {
+        let s0 = self.stk_pos[0];
+        let s2 = self.stk_pos[2];
+        let dx = (s2[12] - s0[12]).abs();
+        let dz = (s2[14] - s0[14]).abs();
+        let mv = if dx < 2048 && dz < 2048 {
+            s0
+        } else {
+            // Cutscene root motion: reconstruct upright 0.1-scale root matrix from Bip01_Pelvis (`stk_pos[2]`).
+            // In 3ds Max Biped (`Bip01_Pelvis`), -row2 is character forward (+Z), +row1 is left (+X), +row0 is up (+Y).
+            let scale = ((s0[0] as f64).powi(2) + (s0[1] as f64).powi(2) + (s0[2] as f64).powi(2)).sqrt();
+            let scale = if scale > 10.0 { scale } else { 409.6 };
+            let (fx, fz) = (-(s2[8] as f64), -(s2[10] as f64));
+            let fl = (fx * fx + fz * fz).sqrt();
+            let (fx, fz) = if fl > 1e-3 { (fx / fl * scale, fz / fl * scale) } else { (0.0, scale) };
+            let (lx, lz) = (fz, -fx);
+            let sc = scale.round() as i32;
+            let ty = if (s2[13] - (s0[13] + 3686)).abs() > 2048 { s2[13] - 3686 } else { s0[13] };
+            [lx.round() as i32, 0, lz.round() as i32, 0, 0, sc, 0, 0, fx.round() as i32, 0, fz.round() as i32, 0, s2[12], ty, s2[14], 0x1000]
+        };
+        let mut c = self.mtx_proj;
+        mult44(&mut c, &mv);
+        c
     }
 
     /// Applies `f` to the current matrix (or, in mode 2, both position and direction when
@@ -1231,6 +1439,42 @@ impl Nds {
         r
     }
 
+    /// Resolves the DS character record in RAM (`[0x0206_B460]`) whose `NNSG3dRenderObj.resMdl` lies inside
+    /// `[bmd_base .. bmd_base + bmd_size)` and returns its active `(ds_code, ds_frame, ds_num_frames)` (У5.5).
+    fn resolve_char_anim(&mut self, bmd_base: u32, bmd_size: u32) -> Option<CharAnimState> {
+        let base = self.rd(9, 0x0206_B460, 4);
+        if !(0x0200_0000..0x0240_0000).contains(&base) {
+            return None;
+        }
+        let hero = self.rd(9, base, 4);
+        let bmd_end = bmd_base.saturating_add(bmd_size);
+        for slot in 0..17u32 {
+            let ch = if slot == 0 { hero } else { base.wrapping_add(4 + (slot - 1) * 0x1E80) };
+            if !(0x0200_0000..0x0240_0000).contains(&ch) || (self.rd(9, ch + 0x58, 4) & 1) == 0 {
+                continue;
+            }
+            let ctrl = ch + 0x168;
+            let res_mdl = self.rd(9, ctrl + 0x50, 4);
+            if res_mdl < bmd_base || res_mdl >= bmd_end {
+                continue;
+            }
+            let cur_slot = self.rd(9, ctrl + 0x34, 4);
+            let anm = self.rd(9, ctrl + 0xAC, 4);
+            if !(0x0200_0000..0x0240_0000).contains(&anm) || cur_slot >= 64 {
+                return None;
+            }
+            let code = self.rd(9, ch + 0x60 + 4 * cur_slot, 4);
+            if code == 0 || code >= 10000 {
+                return None;
+            }
+            let frame_fx = self.rd(9, anm, 4);
+            let res_anm = self.rd(9, anm + 8, 4);
+            let ds_num_frames = if (0x0200_0000..0x0240_0000).contains(&res_anm) { self.rd(9, res_anm + 4, 2) as u16 } else { 0 };
+            return Some(CharAnimState { code: format!("M{:04}", code), ds_frame: frame_fx as f64 / 4096.0, ds_num_frames });
+        }
+        None
+    }
+
     /// BEGIN_VTXS: is the batch a replaced model's?
     fn ult_begin(&mut self) {
         if self.gx.ult.is_empty() {
@@ -1249,21 +1493,27 @@ impl Nds {
             let g = &mut self.gx;
             if !g.swap_pending && !g.build.srcs.is_empty() {
                 g.update_clip();
-                g.ult_pend = Some(UltPend { start: g.build.polys.len(), src_at: g.build.srcs.len() - 1, m: g.mtx_clip, attr: g.attr_pending, words: Vec::new() });
+                let root = g.root_clip();
+                g.ult_pend = Some(UltPend { start: g.build.polys.len(), src_at: g.build.srcs.len() - 1, m: g.mtx_clip, root, attr: g.attr_pending, words: Vec::new() });
             }
             return;
         }
         let mut files = std::mem::take(&mut self.gx.files);
-        let found = self.model_of(&mut files, src, now).and_then(|(fi, mesh)| self.gx.ult_of(&mut files, fi).map(|u| (u, mesh)));
+        let found = self.model_of(&mut files, src, now).and_then(|(fi, mesh)| {
+            let bmd = (files.list[fi].base, files.list[fi].size);
+            self.gx.ult_of(&mut files, fi).map(|u| (u, mesh, bmd))
+        });
         self.gx.files = files;
-        let Some((u, mesh)) = found else { return };
+        let Some((u, mesh, (bmd_base, bmd_size))) = found else { return };
+        let is_char = self.gx.ult[u].is_char;
+        let anim = if is_char && !self.gx.char_motions.is_empty() { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
         let g = &mut self.gx;
         if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
             return;
         }
         g.update_clip();
-        let (m, attr) = (g.mtx_clip, g.attr_pending);
-        let i = g.ult_seen_at(u, mesh, m, attr);
+        let (m, key_mesh, attr) = if is_char { (g.root_clip(), 0, g.attr_pending) } else { (g.mtx_clip, mesh, g.attr_pending) };
+        let i = g.ult_seen_at(u, key_mesh, m, attr, anim);
         g.ult_open = Some((g.build.polys.len(), i));
     }
 
@@ -1277,7 +1527,10 @@ impl Nds {
         let now = self.gx.swaps;
         let mut files = std::mem::take(&mut self.gx.files);
         let hit = self.model_by_words(&mut files, &p.words, now);
-        let found = hit.and_then(|(fi, mesh)| self.gx.ult_of(&mut files, fi).map(|u| (u, mesh)));
+        let found = hit.and_then(|(fi, mesh)| {
+            let bmd = (files.list[fi].base, files.list[fi].size);
+            self.gx.ult_of(&mut files, fi).map(|u| (u, mesh, bmd))
+        });
         if let Some((fi, mesh)) = hit {
             // the frame's sources name the mesh's list from now on (`batches`)
             if let Some(s) = self.gx.build.srcs.get_mut(p.src_at) {
@@ -1285,13 +1538,16 @@ impl Nds {
             }
         }
         self.gx.files = files;
-        let Some((u, mesh)) = found else { return };
+        let Some((u, mesh, (bmd_base, bmd_size))) = found else { return };
+        let is_char = self.gx.ult[u].is_char;
+        let anim = if is_char && !self.gx.char_motions.is_empty() { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
         let g = &mut self.gx;
         if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
             return;
         }
-        let i = g.ult_seen_at(u, mesh, p.m, p.attr);
-        g.ult_seen[i].4 += n - p.start;
+        let (m, key_mesh) = if is_char { (p.root, 0) } else { (p.m, mesh) };
+        let i = g.ult_seen_at(u, key_mesh, m, p.attr, anim);
+        g.ult_seen[i].polys += n - p.start;
         g.ult_hide.push((p.start, n));
     }
 
@@ -1306,20 +1562,43 @@ impl Nds {
         g.ult_close();
         g.ult_hide_r = std::mem::take(&mut g.ult_hide);
         g.ult_at_r.clear();
+        let mut area_at: Vec<UltAt> = Vec::new();
         for u in 0..g.ult.len() {
             if originals {
                 break;
             }
+            if g.ult[u].is_char {
+                // characters: every distinct root matrix seen in the frame is an instance (can appear multiple times)
+                for c in g.ult_seen.iter().filter(|c| c.u == u) {
+                    g.ult_at_r.push(UltAt {
+                        u,
+                        m: c.m,
+                        attr: c.attr,
+                        anim: c.anim.clone(),
+                        #[cfg(feature = "debug-tools")]
+                        ds_bones: c.ds_bones,
+                    });
+                }
+                continue;
+            }
             // the anchor mesh's matrix (of its batches, the one with most polygons); with no anchor named, the mesh with most
             let anchor = g.ult[u].anchor;
             // (a named anchor's matrix holds even when all its polygons were clipped away)
-            let best = g.ult_seen.iter().filter(|c| c.0 == u && anchor.map_or(c.4 > 0, |a| a == c.1)).max_by_key(|c| c.4);
+            let best = g.ult_seen.iter().filter(|c| c.u == u && anchor.map_or(c.polys > 0, |a| a == c.mesh)).max_by_key(|c| c.polys);
             if let Some(c) = best {
-                g.ult_at_r.push((u, c.2, c.3));
+                area_at.push(UltAt {
+                    u,
+                    m: c.m,
+                    attr: c.attr,
+                    anim: None,
+                    #[cfg(feature = "debug-tools")]
+                    ds_bones: None,
+                });
             }
         }
         let Gx { ult, ult_at_r, .. } = &mut *g;
-        ult_once(ult_at_r, |c| ult[c.0].source);
+        ult_once(&mut area_at, |c| ult[c.u].source);
+        ult_at_r.extend(area_at);
         g.ult_seen.clear();
     }
 
@@ -1331,6 +1610,8 @@ impl Nds {
         let g = &mut self.gx;
         let hide = std::mem::take(&mut g.ult_hide_r);
         let at = std::mem::take(&mut g.ult_at_r);
+        #[cfg(feature = "debug-tools")]
+        g.last_char_bones.clear();
         if hide.is_empty() || at.is_empty() {
             return;
         }
@@ -1339,14 +1620,100 @@ impl Nds {
             i += 1;
             !hide.iter().any(|&(a, b)| i > a && i - 1 < b)
         });
-        ult_undim(&mut g.render);
+        if at.iter().any(|a| !g.ult[a.u].is_char) {
+            ult_undim(&mut g.render);
+        }
         let saved = (g.attr, g.tex_param, g.pltt_base);
+        let swaps = g.swaps;
+        #[cfg(feature = "debug-tools")]
+        let vp = g.viewport;
         std::mem::swap(&mut g.render, &mut g.build);
         g.unbounded = true;
         let pack = self.texpack.pack.clone();
-        for (u, m, attr) in at {
+        for inst in at {
+            let (u, m, attr) = (inst.u, inst.m, inst.attr);
             // opaque, both faces (the model may wind either way), the picture times the vertex colour
             self.gx.attr = (attr | 0xC0) & !(0x1F << 16 | 3 << 4) | 31 << 16;
+            if self.gx.ult[u].is_char {
+                let (clip_bones, used_mot, ds_fr, ps2_fr) = {
+                    let ult = &self.gx.ult[u];
+                    let pose_info = inst.anim.as_ref().and_then(|st| {
+                        let cm = self.gx.char_motions.get(&st.code)?;
+                        let pfr = ult_char_ps2_frame(st.ds_frame, st.ds_num_frames, cm.ds_frames, cm.motion.range, swaps);
+                        let mats = sunpetal_data::ps2::pose::pose_spm2(&ult.bones, &cm.motion, pfr, true);
+                        Some((mats, st.code.clone(), st.ds_frame, pfr))
+                    });
+                    if let Some((mats, code, dfr, pfr)) = pose_info {
+                        let cbs: Vec<[f64; 16]> = mats
+                            .iter()
+                            .map(|w| {
+                                let b = [w[0][0], w[0][1], w[0][2], w[1][0], w[1][1], w[1][2], w[2][0], w[2][1], w[2][2], w[0][3], w[1][3], w[2][3]];
+                                ult_clip_bone(&m, &ult.place, ult.unit, &b)
+                            })
+                            .collect();
+                        (cbs, Some(code), dfr, pfr)
+                    } else {
+                        let cbs: Vec<[f64; 16]> = ult.rest_bones.iter().map(|b| ult_clip_bone(&m, &ult.place, ult.unit, b)).collect();
+                        (cbs, None, 0.0, 0.0)
+                    }
+                };
+                #[cfg(feature = "debug-tools")]
+                if let Some((ds_proj, ds_stk)) = inst.ds_bones {
+                    let project = |cx: f64, cy: f64, cw: f64| -> [f64; 2] {
+                        let w = if cw.abs() > 1e-6 { cw } else { 1.0 };
+                        let vw = (vp[2] - vp[0] + 1) as f64;
+                        let vh = (vp[3] - vp[1] + 1) as f64;
+                        [vp[0] as f64 + (cx / w + 1.0) * 0.5 * vw, (191 - vp[3]) as f64 + (1.0 - cy / w) * 0.5 * vh]
+                    };
+                    let ds_pt = |slot: usize| -> [f64; 2] {
+                        let mut cm = ds_proj;
+                        mult44(&mut cm, &ds_stk[slot]);
+                        project(cm[12] as f64, cm[13] as f64, cm[15] as f64)
+                    };
+                    let ds_root = ds_pt(0);
+                    let ds_head = ds_pt(8);
+                    let height_px = (ds_head[0] - ds_root[0]).hypot(ds_head[1] - ds_root[1]) * (17.5 / 15.4243);
+                    const CHECK: [(&str, usize, u16); 5] = [("head", 8, 2), ("l_hand", 12, 9), ("r_hand", 16, 5), ("l_foot", 6, 16), ("r_foot", 19, 13)];
+                    let mut joints = Vec::with_capacity(CHECK.len());
+                    for (name, ds_slot, ps2_std) in CHECK {
+                        if let Some(bi) = self.gx.ult[u].bones.iter().position(|b| b.standard == Some(ps2_std)) {
+                            let cb = &clip_bones[bi];
+                            joints.push((name, ds_pt(ds_slot), project(cb[12], cb[13], cb[15])));
+                        }
+                    }
+                    self.gx.last_char_bones.push(CharBonesSample {
+                        model: self.gx.ult[u].model.clone(),
+                        motion: used_mot,
+                        ds_frame: ds_fr,
+                        ps2_frame: ps2_fr,
+                        height_px,
+                        joints,
+                    });
+                }
+                #[cfg(not(feature = "debug-tools"))]
+                let _ = (used_mot, ds_fr, ps2_fr);
+                let parts = std::mem::take(&mut self.gx.ult[u].parts);
+                for part in &parts {
+                    self.gx.attr = self.gx.attr & !(0x1F << 16) | part.alpha << 16;
+                    let has = part.key.is_some_and(|k| pack.get(&k).is_some());
+                    (self.gx.tex_param, self.gx.pltt_base) = if has { (part.tex, part.pal) } else { (0, 0) };
+                    for t in &part.char_tris {
+                        let v = t.map(|(bone, (q, c, uv))| {
+                            let cb = &clip_bones[(bone as usize).min(clip_bones.len().saturating_sub(1))];
+                            let mut nv = V::default();
+                            for i in 0..4 {
+                                nv.p[i] = (q[0] * cb[i] + q[1] * cb[4 + i] + q[2] * cb[8 + i] + cb[12 + i]).round() as i32;
+                            }
+                            nv.c = c.map(|c| c << 4 | if c != 0 { 0xF } else { 0 });
+                            nv.t = uv;
+                            nv
+                        });
+                        self.gx_submit(&v, 3);
+                    }
+                }
+                self.gx.ult[u].parts = parts;
+                continue;
+            }
             let parts = std::mem::take(&mut self.gx.ult[u].parts);
             for part in &parts {
                 self.gx.attr = self.gx.attr & !(0x1F << 16) | part.alpha << 16;
@@ -1865,7 +2232,8 @@ impl Nds {
                 if self.gx.replaying {
                     let g = &mut self.gx;
                     g.update_clip();
-                    let b = SceneBatch { src: g.cmd_src, words: g.next_words.take(), poly: g.build.polys.len(), m: g.mtx_clip, attr: g.attr_pending };
+                    let root = g.root_clip();
+                    let b = SceneBatch { src: g.cmd_src, words: g.next_words.take(), poly: g.build.polys.len(), m: g.mtx_clip, root, attr: g.attr_pending };
                     g.batches.push(b);
                 }
             }
@@ -2058,15 +2426,23 @@ impl Nds {
                 (Some(w), _) if end > b.poly => self.model_by_words(&mut files, w, now),
                 _ => None,
             };
-            let Some((u, mesh)) = hit.and_then(|(fi, mesh)| self.gx.ult_of(&mut files, fi).map(|u| (u, mesh))) else { continue };
+            let Some((u, mesh, (bmd_base, bmd_size))) = hit.and_then(|(fi, mesh)| {
+                let bmd = (files.list[fi].base, files.list[fi].size);
+                self.gx.ult_of(&mut files, fi).map(|u| (u, mesh, bmd))
+            }) else {
+                continue;
+            };
+            let is_char = self.gx.ult[u].is_char;
+            let anim = if is_char && !self.gx.char_motions.is_empty() { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
             let g = &mut self.gx;
             if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
                 continue;
             }
-            let k = g.ult_seen_at(u, mesh, b.m, b.attr);
+            let (m, key_mesh) = if is_char { (b.root, 0) } else { (b.m, mesh) };
+            let k = g.ult_seen_at(u, key_mesh, m, b.attr, anim);
             if end > b.poly {
                 g.ult_hide.push((b.poly, end));
-                g.ult_seen[k].4 += end - b.poly;
+                g.ult_seen[k].polys += end - b.poly;
             }
         }
         self.gx.files = files;
@@ -2583,9 +2959,51 @@ mod ult_tests {
             parts: vec![Part { material: 0, first: 0, count: 3 }, Part { material: 1, first: 3, count: 3 }, Part { material: 2, first: 3, count: 3 }],
             idx: vec![0, 1, 2, 3, 4, 5],
         };
-        let u = super::Ult::new(&m, &mut 0).unwrap();
+        let u = super::Ult::new(&m, &mut 0, false).unwrap();
         let alphas: Vec<u32> = u.parts.iter().map(|p| p.alpha).collect();
         assert_eq!(alphas, vec![31, 31, 15], "solid and unknown first (pass order), the half-alpha one last");
+    }
+
+    #[test]
+    fn root_clip_uses_world_root_and_falls_back_to_bip01_root_motion() {
+        let mut g = super::Gx::bare();
+        g.mtx_proj = super::IDENTITY;
+        // Normal standing: world_root (stk0) and Bip01_Pelvis (stk2) share XZ
+        g.stk_pos[0] = [410, 0, 0, 0, 0, 410, 0, 0, 0, 0, 410, 0, 4218, 0, -9104, 4096];
+        g.stk_pos[2] = [0, 410, 0, 0, 410, 0, 0, 0, 0, 0, -410, 0, 4218, 3845, -9104, 4096];
+        assert_eq!(g.root_clip(), g.stk_pos[0]);
+
+        // Cutscene root motion: world_root at origin, Bip01_Pelvis walked to (61289, 3835, -3715) facing +Z
+        g.stk_pos[0] = [410, 0, 0, 0, 0, 410, 0, 0, 0, 0, 410, 0, 0, 0, 0, 4096];
+        g.stk_pos[2] = [0, 1640, 0, 0, 1640, 0, 0, 0, 0, 0, -1640, 0, 61289, 3835, -3715, 4096];
+        let rc = g.root_clip();
+        assert_eq!([rc[12], rc[13], rc[14]], [61289, 0, -3715], "root motion XZ comes from Bip01_Pelvis, floor Y kept");
+        assert_eq!([rc[0], rc[5], rc[10]], [410, 410, 410], "basis normalized to world_root 0.1 scale facing +Z");
+    }
+
+    #[test]
+    fn ult_clip_bone_matches_stepwise_transform() {
+        let m: super::Mtx = [410, 12, -5, 0, -8, 420, 7, 0, 15, -3, 390, 0, 1200, -800, 3400, 4096];
+        let place = [0.5, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.5, 1.0, -2.0, 3.0];
+        let unit = 2.0;
+        let bone = [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 1.5, 8.5, -0.5];
+        let q = [0.3, -0.7, 1.2];
+        let p_step = super::ult_point(&place, super::ult_point(&bone, q).map(|x| x * unit));
+        let want: [i32; 4] = std::array::from_fn(|i| (p_step[0] * m[i] as f64 + p_step[1] * m[4 + i] as f64 + p_step[2] * m[8 + i] as f64 + m[12 + i] as f64).round() as i32);
+        let cb = super::ult_clip_bone(&m, &place, unit, &bone);
+        let got: [i32; 4] = std::array::from_fn(|i| (q[0] * cb[i] + q[1] * cb[4 + i] + q[2] * cb[8 + i] + cb[12 + i]).round() as i32);
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn ult_char_ps2_frame_maps_walk_and_idle() {
+        // M0102 walk: 30 DS frames -> 60 PS2 frames
+        assert!((super::ult_char_ps2_frame(0.0, 30, 30, 60, 0) - 0.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(15.0, 30, 30, 60, 0) - 30.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(30.0, 30, 30, 60, 0) - 60.0).abs() < 1e-9);
+        // M0101 idle: 2 DS frames -> 121 PS2 frames advances smoothly at 30 fps from swaps
+        assert!((super::ult_char_ps2_frame(2.0, 2, 2, 120, 40) - 20.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(2.0, 2, 2, 120, 260) - 10.0).abs() < 1e-9);
     }
 
     #[test]
@@ -2660,5 +3078,11 @@ impl Nds {
         let srcs = self.gx.render.srcs.clone();
         let at = self.models_at(&srcs.iter().map(|s| s.0).collect::<Vec<_>>());
         at.into_iter().zip(srcs).map(|(m, s)| (m, s.1, s.2, s.3)).collect()
+    }
+
+    /// Screen-space bone comparison snapshot for characters drawn in the last frame (KT У5.5).
+    #[cfg(feature = "debug-tools")]
+    pub(crate) fn char_bones(&self) -> Vec<CharBonesSample> {
+        self.gx.last_char_bones.clone()
     }
 }

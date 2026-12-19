@@ -1,0 +1,1731 @@
+# Пары персонажей DS <-> PS2 (У5.1, tools/ult/match_chara.py; руками не править).
+# Только id, пути файлов, числа и хэши (без имён персонажей и текстов).
+version = 1
+
+[summary]
+ds_total = 85
+swap_total = 68
+swap_high = 55
+swap_medium = 13
+ds_only = 17
+c01_total = 8
+c01_paired = 8
+c01_unique_ps2 = 8
+
+[[chara]]
+ds_id = 1
+ds_file = "Model/Chara/C001.nsbmd.z"
+ds_size = 33304
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = ["C00", "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C14", "C15", "C16", "C17", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "c067931e66"
+ps2_name_ids = [0, 7]
+ps2_joints = 57
+ps2_height = 17.383
+ps2_kind = "humanoid"
+ps2_scenes = ["OP", "R00", "R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R15", "R16", "R17", "R18", "R19"]
+r01_index = 0
+r01_record = 9
+tex_mae = 3.56
+chapter_jaccard = 1.0
+chapter_overlap = 19
+margin = 59.33
+
+[[chara]]
+ds_id = 2
+ds_file = "Model/Chara/C002.nsbmd.z"
+ds_size = 20004
+ds_nodes = 21
+ds_skel_height = 13.993
+ds_kind = "humanoid"
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "13f839f661"
+ps2_name_ids = [1]
+ps2_joints = 43
+ps2_height = 15.929
+ps2_kind = "humanoid"
+ps2_scenes = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R19"]
+r01_index = 4
+r01_record = 13
+tex_mae = 46.33
+chapter_jaccard = 1.0
+chapter_overlap = 14
+margin = 17.32
+
+[[chara]]
+ds_id = 3
+ds_file = "Model/Chara/C003.nsbmd.z"
+ds_size = 16644
+ds_nodes = 25
+ds_skel_height = 1.685
+ds_kind = "quadruped"
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "b456276a80"
+ps2_name_ids = [2]
+ps2_joints = 19
+ps2_height = 2.234
+ps2_kind = "quadruped"
+ps2_scenes = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13"]
+r01_index = 5
+r01_record = 14
+tex_mae = 10.83
+chapter_jaccard = 0.929
+chapter_overlap = 13
+margin = 71.33
+
+[[chara]]
+ds_id = 4
+ds_file = "Model/Chara/C004.nsbmd.z"
+ds_size = 16844
+ds_nodes = 21
+ds_skel_height = 15.168
+ds_kind = "humanoid"
+ds_chapters = ["C00", "C09", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "07bf33aa49"
+ps2_name_ids = [29]
+ps2_joints = 15
+ps2_height = 16.988
+ps2_kind = "humanoid"
+ps2_scenes = ["OP", "R19"]
+tex_mae = 32.23
+chapter_jaccard = 0.667
+chapter_overlap = 2
+margin = 24.41
+
+[[chara]]
+ds_id = 5
+ds_file = "Model/Chara/C005.nsbmd.z"
+ds_size = 21544
+ds_nodes = 22
+ds_skel_height = 15.825
+ds_kind = "humanoid"
+ds_chapters = ["C00", "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C14", "C15", "C18", "C19"]
+status = "swap"
+confidence = "high"
+ps2_gig = "1c90e19051"
+ps2_name_ids = [13]
+ps2_joints = 16
+ps2_height = 17.874
+ps2_kind = "humanoid"
+ps2_scenes = ["OP", "R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R15", "R16", "R17", "R19"]
+r01_index = 7
+r01_record = 16
+tex_mae = 3.32
+chapter_jaccard = 0.889
+chapter_overlap = 16
+margin = 60.75
+
+[[chara]]
+ds_id = 6
+ds_file = "Model/Chara/C006.nsbmd.z"
+ds_size = 18544
+ds_nodes = 21
+ds_skel_height = 15.395
+ds_kind = "humanoid"
+ds_chapters = ["C00", "C03", "C04", "C09", "C18", "C19"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "abb12e8c51"
+ps2_name_ids = [14]
+ps2_joints = 15
+ps2_height = 17.495
+ps2_kind = "humanoid"
+ps2_scenes = ["OP", "R04", "R19"]
+tex_mae = 46.44
+chapter_jaccard = 0.5
+chapter_overlap = 3
+margin = 34.09
+
+[[chara]]
+ds_id = 7
+ds_file = "Model/Chara/C007.nsbmd.z"
+ds_size = 19608
+ds_nodes = 21
+ds_skel_height = 13.99
+ds_kind = "humanoid"
+ds_chapters = ["C01", "C05", "C07", "C11", "C15", "C16", "C17", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "f381bd9ac1"
+ps2_name_ids = [12]
+ps2_joints = 15
+ps2_height = 15.932
+ps2_kind = "humanoid"
+ps2_scenes = ["R01", "R05", "R07", "R11", "R16", "R17", "R18", "R19"]
+r01_index = 1
+r01_record = 10
+tex_mae = 27.9
+chapter_jaccard = 1.0
+chapter_overlap = 8
+margin = 39.89
+
+[[chara]]
+ds_id = 8
+ds_file = "Model/Chara/C008.nsbmd.z"
+ds_size = 19508
+ds_nodes = 21
+ds_skel_height = 13.978
+ds_kind = "humanoid"
+ds_chapters = ["C02", "C05", "C09", "C10", "C13", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "817ce40804"
+ps2_name_ids = [11]
+ps2_joints = 15
+ps2_height = 15.923
+ps2_kind = "humanoid"
+ps2_scenes = ["R02", "R05", "R08", "R09", "R13", "R15", "R19"]
+tex_mae = 32.56
+chapter_jaccard = 0.857
+chapter_overlap = 6
+margin = 26.35
+
+[[chara]]
+ds_id = 9
+ds_file = "Model/Chara/C009.nsbmd.z"
+ds_size = 19200
+ds_nodes = 21
+ds_skel_height = 14.109
+ds_kind = "humanoid"
+ds_chapters = ["C01"]
+status = "swap"
+confidence = "high"
+ps2_gig = "aff060eb05"
+ps2_name_ids = [30]
+ps2_joints = 15
+ps2_height = 16.683
+ps2_kind = "humanoid"
+ps2_scenes = ["R01"]
+r01_index = 2
+r01_record = 11
+tex_mae = 26.57
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 42.4
+
+[[chara]]
+ds_id = 10
+ds_file = "Model/Chara/C010.nsbmd.z"
+ds_size = 18168
+ds_nodes = 21
+ds_skel_height = 14.727
+ds_kind = "humanoid"
+ds_chapters = ["C04", "C09"]
+status = "swap"
+confidence = "high"
+ps2_gig = "725ac59f41"
+ps2_name_ids = [25]
+ps2_joints = 15
+ps2_height = 16.565
+ps2_kind = "humanoid"
+ps2_scenes = ["R04"]
+tex_mae = 33.58
+chapter_jaccard = 0.5
+chapter_overlap = 1
+margin = 28.69
+
+[[chara]]
+ds_id = 11
+ds_file = "Model/Chara/C011.nsbmd.z"
+ds_size = 18552
+ds_nodes = 21
+ds_skel_height = 15.393
+ds_kind = "humanoid"
+ds_chapters = ["C03", "C04", "C07"]
+status = "swap"
+confidence = "high"
+ps2_gig = "0a12929872"
+ps2_name_ids = [31]
+ps2_joints = 43
+ps2_height = 17.325
+ps2_kind = "humanoid"
+ps2_scenes = ["R03", "R04", "R07"]
+tex_mae = 69.29
+chapter_jaccard = 1.0
+chapter_overlap = 3
+margin = 18.28
+
+[[chara]]
+ds_id = 12
+ds_file = "Model/Chara/C012.nsbmd.z"
+ds_size = 18928
+ds_nodes = 21
+ds_skel_height = 15.549
+ds_kind = "humanoid"
+ds_chapters = ["C03", "C07"]
+status = "swap"
+confidence = "high"
+ps2_gig = "54d4a2e839"
+ps2_name_ids = [17]
+ps2_joints = 43
+ps2_height = 17.325
+ps2_kind = "humanoid"
+ps2_scenes = ["R03", "R07"]
+tex_mae = 72.67
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 11.71
+
+[[chara]]
+ds_id = 13
+ds_file = "Model/Chara/C013.nsbmd.z"
+ds_size = 18652
+ds_nodes = 21
+ds_skel_height = 14.0
+ds_kind = "humanoid"
+ds_chapters = ["C02", "C05", "C06", "C07"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "68137a7226"
+ps2_name_ids = [28]
+ps2_joints = 43
+ps2_height = 15.866
+ps2_kind = "humanoid"
+ps2_scenes = ["R02", "R05", "R06"]
+tex_mae = 46.51
+chapter_jaccard = 0.75
+chapter_overlap = 3
+margin = 8.75
+
+[[chara]]
+ds_id = 14
+ds_file = "Model/Chara/C014.nsbmd.z"
+ds_size = 18980
+ds_nodes = 21
+ds_skel_height = 15.393
+ds_kind = "humanoid"
+ds_chapters = ["C02", "C04", "C06", "C09", "C18"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "403251a671"
+ps2_name_ids = [18]
+ps2_joints = 15
+ps2_height = 17.654
+ps2_kind = "humanoid"
+ps2_scenes = ["R02", "R04", "R06", "R19"]
+tex_mae = 39.21
+chapter_jaccard = 0.8
+chapter_overlap = 4
+margin = 34.01
+
+[[chara]]
+ds_id = 15
+ds_file = "Model/Chara/C015.nsbmd.z"
+ds_size = 18760
+ds_nodes = 21
+ds_skel_height = 15.508
+ds_kind = "humanoid"
+ds_chapters = ["C05"]
+status = "swap"
+confidence = "high"
+ps2_gig = "ab74761f98"
+ps2_name_ids = [21]
+ps2_joints = 15
+ps2_height = 17.374
+ps2_kind = "humanoid"
+ps2_scenes = ["R05"]
+tex_mae = 54.77
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 25.95
+
+[[chara]]
+ds_id = 16
+ds_file = "Model/Chara/C016.nsbmd.z"
+ds_size = 18396
+ds_nodes = 2
+ds_skel_height = 5.829
+ds_kind = "prop"
+ds_chapters = ["C05"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "d0c835f1d6"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 14.354
+ps2_kind = "prop"
+ps2_scenes = ["R05"]
+tex_mae = 60.72
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 4.3
+
+[[chara]]
+ds_id = 17
+ds_file = "Model/Chara/C017.nsbmd.z"
+ds_size = 18748
+ds_nodes = 21
+ds_skel_height = 11.987
+ds_kind = "humanoid"
+ds_chapters = ["C07", "C10"]
+status = "swap"
+confidence = "high"
+ps2_gig = "d62dd82711"
+ps2_name_ids = [16]
+ps2_joints = 15
+ps2_height = 13.87
+ps2_kind = "humanoid"
+ps2_scenes = ["R07", "R09"]
+tex_mae = 65.02
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 29.16
+
+[[chara]]
+ds_id = 18
+ds_file = "Model/Chara/C018.nsbmd.z"
+ds_size = 19592
+ds_nodes = 21
+ds_skel_height = 15.849
+ds_kind = "humanoid"
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_gig = "1b7e288f15"
+ps2_name_ids = [15]
+ps2_joints = 15
+ps2_height = 17.958
+ps2_kind = "humanoid"
+ps2_scenes = ["R09"]
+tex_mae = 41.98
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 32.87
+
+[[chara]]
+ds_id = 19
+ds_file = "Model/Chara/C019.nsbmd.z"
+ds_size = 19032
+ds_nodes = 21
+ds_skel_height = 14.01
+ds_kind = "humanoid"
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "89d0861aa2"
+ps2_name_ids = [27]
+ps2_joints = 15
+ps2_height = 15.991
+ps2_kind = "humanoid"
+ps2_scenes = ["R10"]
+tex_mae = 58.85
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 2.02
+
+[[chara]]
+ds_id = 20
+ds_file = "Model/Chara/C020.nsbmd.z"
+ds_size = 18528
+ds_nodes = 21
+ds_skel_height = 15.488
+ds_kind = "humanoid"
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "high"
+ps2_gig = "7b4a7840ee"
+ps2_name_ids = [26]
+ps2_joints = 43
+ps2_height = 17.259
+ps2_kind = "humanoid"
+ps2_scenes = ["R10"]
+tex_mae = 30.16
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 8.56
+
+[[chara]]
+ds_id = 21
+ds_file = "Model/Chara/C021.nsbmd.z"
+ds_size = 18556
+ds_nodes = 21
+ds_skel_height = 15.433
+ds_kind = "humanoid"
+ds_chapters = ["C09", "C10", "C14", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "be10cd693e"
+ps2_name_ids = [22]
+ps2_joints = 15
+ps2_height = 17.404
+ps2_kind = "humanoid"
+ps2_scenes = ["R08", "R09", "R15", "R19"]
+tex_mae = 44.09
+chapter_jaccard = 1.0
+chapter_overlap = 4
+margin = 28.5
+
+[[chara]]
+ds_id = 22
+ds_file = "Model/Chara/C022.nsbmd.z"
+ds_size = 18636
+ds_nodes = 21
+ds_skel_height = 15.448
+ds_kind = "humanoid"
+ds_chapters = ["C09", "C10", "C12", "C15"]
+status = "swap"
+confidence = "high"
+ps2_gig = "008e85ab4e"
+ps2_name_ids = [19]
+ps2_joints = 15
+ps2_height = 17.544
+ps2_kind = "humanoid"
+ps2_scenes = ["R09", "R12", "R16"]
+tex_mae = 30.86
+chapter_jaccard = 0.75
+chapter_overlap = 3
+margin = 34.59
+
+[[chara]]
+ds_id = 23
+ds_file = "Model/Chara/C023.nsbmd.z"
+ds_size = 19476
+ds_nodes = 21
+ds_skel_height = 13.983
+ds_kind = "humanoid"
+ds_chapters = ["C12", "C13", "C14", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "dda4278814"
+ps2_name_ids = [4]
+ps2_joints = 15
+ps2_height = 15.971
+ps2_kind = "humanoid"
+ps2_scenes = ["R12", "R13", "R15"]
+tex_mae = 32.24
+chapter_jaccard = 0.75
+chapter_overlap = 3
+margin = 28.19
+
+[[chara]]
+ds_id = 24
+ds_file = "Model/Chara/C024.nsbmd.z"
+ds_size = 19640
+ds_nodes = 21
+ds_skel_height = 14.045
+ds_kind = "humanoid"
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "3e04910527"
+ps2_name_ids = [4]
+ps2_joints = 43
+ps2_height = 15.975
+ps2_kind = "humanoid"
+ps2_scenes = ["R19"]
+tex_mae = 36.65
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 29.34
+
+[[chara]]
+ds_id = 25
+ds_file = "Model/Chara/C025.nsbmd.z"
+ds_size = 19140
+ds_nodes = 21
+ds_skel_height = 15.435
+ds_kind = "humanoid"
+ds_chapters = ["C12", "C13", "C14", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "9410a6d626"
+ps2_name_ids = [3]
+ps2_joints = 30
+ps2_height = 17.387
+ps2_kind = "humanoid"
+ps2_scenes = ["R12", "R13", "R15"]
+tex_mae = 37.79
+chapter_jaccard = 0.75
+chapter_overlap = 3
+margin = 28.78
+
+[[chara]]
+ds_id = 26
+ds_file = "Model/Chara/C026.nsbmd.z"
+ds_size = 18980
+ds_nodes = 21
+ds_skel_height = 15.475
+ds_kind = "humanoid"
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "577f8dff7a"
+ps2_name_ids = [3]
+ps2_joints = 43
+ps2_height = 17.264
+ps2_kind = "humanoid"
+ps2_scenes = ["R19"]
+tex_mae = 47.33
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 27.68
+
+[[chara]]
+ds_id = 27
+ds_file = "Model/Chara/C027.nsbmd.z"
+ds_size = 18816
+ds_nodes = 21
+ds_skel_height = 15.425
+ds_kind = "humanoid"
+ds_chapters = ["C14", "C15"]
+status = "swap"
+confidence = "high"
+ps2_gig = "5b67d207e0"
+ps2_name_ids = [24]
+ps2_joints = 30
+ps2_height = 17.278
+ps2_kind = "humanoid"
+ps2_scenes = ["R15", "R16"]
+tex_mae = 32.29
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 15.2
+
+[[chara]]
+ds_id = 28
+ds_file = "Model/Chara/C028.nsbmd.z"
+ds_size = 18824
+ds_nodes = 21
+ds_skel_height = 14.038
+ds_kind = "humanoid"
+ds_chapters = ["C14", "C15"]
+status = "swap"
+confidence = "high"
+ps2_gig = "52ee227563"
+ps2_name_ids = [23]
+ps2_joints = 15
+ps2_height = 15.991
+ps2_kind = "humanoid"
+ps2_scenes = ["R15", "R16"]
+tex_mae = 31.39
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 47.69
+
+[[chara]]
+ds_id = 29
+ds_file = "Model/Chara/C029.nsbmd.z"
+ds_size = 18644
+ds_nodes = 21
+ds_skel_height = 15.937
+ds_kind = "humanoid"
+ds_chapters = ["C00", "C01", "C09", "C11", "C12", "C13", "C16", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "a9e6a01d39"
+ps2_name_ids = [7]
+ps2_joints = 43
+ps2_height = 17.793
+ps2_kind = "humanoid"
+ps2_scenes = ["OP", "R01", "R11", "R12", "R13", "R17", "R19"]
+r01_index = 6
+r01_record = 15
+tex_mae = 29.8
+chapter_jaccard = 0.875
+chapter_overlap = 7
+margin = 41.67
+
+[[chara]]
+ds_id = 30
+ds_file = "Model/Chara/C030.nsbmd.z"
+ds_size = 29048
+ds_nodes = 22
+ds_skel_height = 14.125
+ds_kind = "humanoid"
+ds_chapters = ["C16", "C17"]
+status = "swap"
+confidence = "high"
+ps2_gig = "fef492dd8d"
+ps2_name_ids = [9]
+ps2_joints = 15
+ps2_height = 15.944
+ps2_kind = "humanoid"
+ps2_scenes = ["R17", "R18"]
+tex_mae = 24.93
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 36.3
+
+[[chara]]
+ds_id = 31
+ds_file = "Model/Chara/C031.nsbmd.z"
+ds_size = 18492
+ds_nodes = 21
+ds_skel_height = 14.086
+ds_kind = "humanoid"
+ds_chapters = ["C15", "C16", "C17"]
+status = "swap"
+confidence = "high"
+ps2_gig = "3c81bd94c0"
+ps2_name_ids = [10]
+ps2_joints = 15
+ps2_height = 16.082
+ps2_kind = "humanoid"
+ps2_scenes = ["R16", "R17", "R18"]
+tex_mae = 28.54
+chapter_jaccard = 1.0
+chapter_overlap = 3
+margin = 34.34
+
+[[chara]]
+ds_id = 32
+ds_file = "Model/Chara/C032.nsbmd.z"
+ds_size = 18952
+ds_nodes = 22
+ds_skel_height = 16.328
+ds_kind = "humanoid"
+ds_chapters = ["C17"]
+status = "swap"
+confidence = "high"
+ps2_gig = "922be706a7"
+ps2_name_ids = [6]
+ps2_joints = 15
+ps2_height = 17.404
+ps2_kind = "humanoid"
+ps2_scenes = ["R18"]
+tex_mae = 34.13
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 38.9
+
+[[chara]]
+ds_id = 33
+ds_file = "Model/Chara/C033.nsbmd.z"
+ds_size = 20968
+ds_nodes = 19
+ds_skel_height = 1285.139
+ds_kind = "humanoid"
+ds_chapters = ["C16"]
+status = "swap"
+confidence = "high"
+ps2_gig = "f3b097b1b2"
+ps2_name_ids = []
+ps2_joints = 15
+ps2_height = 1104.882
+ps2_kind = "humanoid"
+ps2_scenes = ["R17"]
+tex_mae = 2.84
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 92.95
+
+[[chara]]
+ds_id = 38
+ds_file = "Model/Chara/C038.nsbmd.z"
+ds_size = 38476
+ds_nodes = 21
+ds_skel_height = 15.49
+ds_kind = "humanoid"
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "1cb79b6125"
+ps2_name_ids = [32]
+ps2_joints = 15
+ps2_height = 17.505
+ps2_kind = "humanoid"
+ps2_scenes = ["R19"]
+tex_mae = 32.78
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 3.74
+
+[[chara]]
+ds_id = 40
+ds_file = "Model/Chara/C040.nsbmd.z"
+ds_size = 45572
+ds_nodes = 9
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C00", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "b1d410f87c"
+ps2_name_ids = []
+ps2_joints = 4
+ps2_height = 9.573
+ps2_kind = "prop"
+ps2_scenes = ["OP", "R19"]
+tex_mae = 4.67
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 5.98
+
+[[chara]]
+ds_id = 41
+ds_file = "Model/Chara/C041.nsbmd.z"
+ds_size = 46592
+ds_nodes = 9
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C00"]
+status = "swap"
+confidence = "high"
+ps2_gig = "e5d892f31c"
+ps2_name_ids = []
+ps2_joints = 9
+ps2_height = 11.792
+ps2_kind = "prop"
+ps2_scenes = ["OP"]
+tex_mae = 3.94
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 18.23
+
+[[chara]]
+ds_id = 42
+ds_file = "Model/Chara/C042.nsbmd.z"
+ds_size = 48208
+ds_nodes = 7
+ds_skel_height = 0.05
+ds_kind = "prop"
+ds_chapters = ["C00"]
+status = "swap"
+confidence = "high"
+ps2_gig = "75bde4826f"
+ps2_name_ids = []
+ps2_joints = 9
+ps2_height = 38.437
+ps2_kind = "prop"
+ps2_scenes = ["OP"]
+tex_mae = 3.45
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 35.0
+
+[[chara]]
+ds_id = 43
+ds_file = "Model/Chara/C043.nsbmd.z"
+ds_size = 33860
+ds_nodes = 6
+ds_skel_height = 0.05
+ds_kind = "prop"
+ds_chapters = ["C00"]
+status = "swap"
+confidence = "high"
+ps2_gig = "75bde4826f"
+ps2_name_ids = []
+ps2_joints = 9
+ps2_height = 38.437
+ps2_kind = "prop"
+ps2_scenes = ["OP"]
+tex_mae = 3.45
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 35.0
+
+[[chara]]
+ds_id = 44
+ds_file = "Model/Chara/C044.nsbmd.z"
+ds_size = 27948
+ds_nodes = 6
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C00", "C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "b1d410f87c"
+ps2_name_ids = []
+ps2_joints = 4
+ps2_height = 9.573
+ps2_kind = "prop"
+ps2_scenes = ["OP", "R19"]
+tex_mae = 4.67
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 5.98
+
+[[chara]]
+ds_id = 45
+ds_file = "Model/Chara/C045.nsbmd.z"
+ds_size = 19308
+ds_nodes = 21
+ds_skel_height = 14.021
+ds_kind = "humanoid"
+ds_chapters = ["C06", "C07"]
+status = "swap"
+confidence = "high"
+ps2_gig = "efeaca0a0e"
+ps2_name_ids = [28]
+ps2_joints = 15
+ps2_height = 15.888
+ps2_kind = "humanoid"
+ps2_scenes = ["R06", "R07"]
+tex_mae = 26.38
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 26.25
+
+[[chara]]
+ds_id = 46
+ds_file = "Model/Chara/C046.nsbmd.z"
+ds_size = 9840
+ds_nodes = 2
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_gig = "a32135a869"
+ps2_name_ids = []
+ps2_joints = 2
+ps2_height = 3.54
+ps2_kind = "prop"
+ps2_scenes = ["R02"]
+tex_mae = 10.2
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 75.53
+
+[[chara]]
+ds_id = 47
+ds_file = "Model/Chara/C047.nsbmd.z"
+ds_size = 6180
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C01", "C02", "C03", "C04", "C05", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C15", "C16", "C17"]
+status = "swap"
+confidence = "high"
+ps2_gig = "3b911ebbd9"
+ps2_name_ids = []
+ps2_joints = 4
+ps2_height = 15.96
+ps2_kind = "prop"
+ps2_scenes = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R16", "R17", "R18"]
+r01_index = 3
+r01_record = 12
+tex_mae = 6.32
+chapter_jaccard = 0.938
+chapter_overlap = 15
+margin = 32.81
+
+[[chara]]
+ds_id = 48
+ds_file = "Model/Chara/C048.nsbmd.z"
+ds_size = 29648
+ds_nodes = 22
+ds_skel_height = 13.978
+ds_kind = "humanoid"
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "36a7b7a689"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 8.791
+ps2_kind = "prop"
+ps2_scenes = ["R02"]
+tex_mae = 2.89
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 19.67
+
+[[chara]]
+ds_id = 49
+ds_file = "Model/Chara/C049.nsbmd.z"
+ds_size = 3700
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C16"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "f3b097b1b2"
+ps2_name_ids = []
+ps2_joints = 15
+ps2_height = 1104.882
+ps2_kind = "humanoid"
+ps2_scenes = ["R17"]
+tex_mae = 49.44
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 14.4
+
+[[chara]]
+ds_id = 50
+ds_file = "Model/Chara/C050.nsbmd.z"
+ds_size = 8712
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C02"]
+status = "swap"
+confidence = "high"
+ps2_gig = "36a7b7a689"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 8.791
+ps2_kind = "prop"
+ps2_scenes = ["R02"]
+tex_mae = 2.89
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 77.49
+
+[[chara]]
+ds_id = 51
+ds_file = "Model/Chara/C051.nsbmd.z"
+ds_size = 5308
+ds_nodes = 2
+ds_skel_height = 11.324
+ds_kind = "prop"
+ds_chapters = ["C05"]
+status = "swap"
+confidence = "high"
+ps2_gig = "d0c835f1d6"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 14.354
+ps2_kind = "prop"
+ps2_scenes = ["R05"]
+tex_mae = 9.68
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 64.08
+
+[[chara]]
+ds_id = 52
+ds_file = "Model/Chara/C052.nsbmd.z"
+ds_size = 5308
+ds_nodes = 2
+ds_skel_height = 11.324
+ds_kind = "prop"
+ds_chapters = ["C05"]
+status = "swap"
+confidence = "high"
+ps2_gig = "d0c835f1d6"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 14.354
+ps2_kind = "prop"
+ps2_scenes = ["R05"]
+tex_mae = 9.68
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 64.08
+
+[[chara]]
+ds_id = 53
+ds_file = "Model/Chara/C053.nsbmd.z"
+ds_size = 20240
+ds_nodes = 21
+ds_skel_height = 14.089
+ds_kind = "humanoid"
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "a1a275c4d9"
+ps2_name_ids = [27]
+ps2_joints = 15
+ps2_height = 15.991
+ps2_kind = "humanoid"
+ps2_scenes = ["R10"]
+tex_mae = 38.55
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 7.01
+
+[[chara]]
+ds_id = 54
+ds_file = "Model/Chara/C054.nsbmd.z"
+ds_size = 20036
+ds_nodes = 21
+ds_skel_height = 15.513
+ds_kind = "humanoid"
+ds_chapters = ["C08"]
+status = "swap"
+confidence = "high"
+ps2_gig = "7b4a7840ee"
+ps2_name_ids = [26]
+ps2_joints = 43
+ps2_height = 17.259
+ps2_kind = "humanoid"
+ps2_scenes = ["R10"]
+tex_mae = 31.19
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 8.02
+
+[[chara]]
+ds_id = 55
+ds_file = "Model/Chara/C055.nsbmd.z"
+ds_size = 3892
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C04"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "725ac59f41"
+tex_mae = 74.76
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 15.4
+
+[[chara]]
+ds_id = 56
+ds_file = "Model/Chara/C056.nsbmd.z"
+ds_size = 24804
+ds_nodes = 22
+ds_skel_height = 14.219
+ds_kind = "humanoid"
+ds_chapters = ["C05"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "c9b800facf"
+ps2_name_ids = [20]
+ps2_joints = 15
+ps2_height = 17.434
+ps2_kind = "humanoid"
+ps2_scenes = ["R05"]
+tex_mae = 55.6
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 1.12
+
+[[chara]]
+ds_id = 57
+ds_file = "Model/Chara/C057.nsbmd.z"
+ds_size = 4064
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C07"]
+status = "swap"
+confidence = "high"
+ps2_gig = "3f3ee83d1c"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 2.15
+ps2_kind = "prop"
+ps2_scenes = ["R02", "R07", "R09"]
+tex_mae = 5.51
+chapter_jaccard = 0.333
+chapter_overlap = 1
+margin = 80.82
+
+[[chara]]
+ds_id = 58
+ds_file = "Model/Chara/C058.nsbmd.z"
+ds_size = 3068
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C02"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "e5d892f31c"
+tex_mae = 31.73
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 14.16
+
+[[chara]]
+ds_id = 59
+ds_file = "Model/Chara/C059.nsbmd.z"
+ds_size = 18728
+ds_nodes = 21
+ds_skel_height = 15.348
+ds_kind = "humanoid"
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_gig = "888109653b"
+ps2_name_ids = [24]
+ps2_joints = 43
+ps2_height = 17.281
+ps2_kind = "humanoid"
+ps2_scenes = ["R15"]
+tex_mae = 18.28
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 11.56
+
+[[chara]]
+ds_id = 60
+ds_file = "Model/Chara/C060.nsbmd.z"
+ds_size = 18708
+ds_nodes = 21
+ds_skel_height = 15.381
+ds_kind = "humanoid"
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_gig = "888109653b"
+ps2_name_ids = [24]
+ps2_joints = 43
+ps2_height = 17.281
+ps2_kind = "humanoid"
+ps2_scenes = ["R15"]
+tex_mae = 23.6
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 3.56
+
+[[chara]]
+ds_id = 61
+ds_file = "Model/Chara/C061.nsbmd.z"
+ds_size = 19236
+ds_nodes = 21
+ds_skel_height = 15.367
+ds_kind = "humanoid"
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_gig = "e776f66e7c"
+ps2_name_ids = [24]
+ps2_joints = 43
+ps2_height = 17.278
+ps2_kind = "humanoid"
+ps2_scenes = ["R15"]
+tex_mae = 22.76
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 2.34
+
+[[chara]]
+ds_id = 62
+ds_file = "Model/Chara/C062.nsbmd.z"
+ds_size = 9900
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C09", "C10"]
+status = "swap"
+confidence = "high"
+ps2_gig = "a6a5e91eb0"
+ps2_name_ids = []
+ps2_joints = 6
+ps2_height = 13.455
+ps2_kind = "prop"
+ps2_scenes = ["R08", "R09"]
+tex_mae = 15.43
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 0.0
+
+[[chara]]
+ds_id = 63
+ds_file = "Model/Chara/C063.nsbmd.z"
+ds_size = 4516
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C09", "C13", "C17"]
+status = "swap"
+confidence = "high"
+ps2_gig = "6455ce216f"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 3.336
+ps2_kind = "prop"
+ps2_scenes = ["R00", "R08", "R13", "R18"]
+tex_mae = 6.04
+chapter_jaccard = 1.0
+chapter_overlap = 3
+margin = 102.43
+
+[[chara]]
+ds_id = 64
+ds_file = "Model/Chara/C064.nsbmd.z"
+ds_size = 12804
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C09", "C14"]
+status = "swap"
+confidence = "high"
+ps2_gig = "6efa3fb299"
+ps2_name_ids = []
+ps2_joints = 6
+ps2_height = 8.963
+ps2_kind = "prop"
+ps2_scenes = ["R08", "R15"]
+tex_mae = 7.57
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 93.33
+
+[[chara]]
+ds_id = 65
+ds_file = "Model/Chara/C065.nsbmd.z"
+ds_size = 34756
+ds_nodes = 23
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = ["C14"]
+status = "swap"
+confidence = "high"
+ps2_gig = "c067931e66"
+ps2_name_ids = [0, 7]
+ps2_joints = 57
+ps2_height = 17.383
+ps2_kind = "humanoid"
+ps2_scenes = ["OP", "R00", "R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R15", "R16", "R17", "R18", "R19"]
+r01_index = 0
+r01_record = 9
+tex_mae = 3.56
+chapter_jaccard = 0.053
+chapter_overlap = 1
+margin = 12.76
+
+[[chara]]
+ds_id = 66
+ds_file = "Model/Chara/C066.nsbmd.z"
+ds_size = 32712
+ds_nodes = 23
+ds_skel_height = 15.433
+ds_kind = "humanoid"
+ds_chapters = ["C09"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "6efa3fb299"
+ps2_name_ids = []
+ps2_joints = 6
+ps2_height = 8.963
+ps2_kind = "prop"
+ps2_scenes = ["R08", "R15"]
+tex_mae = 7.57
+chapter_jaccard = 0.5
+chapter_overlap = 1
+margin = 5.26
+
+[[chara]]
+ds_id = 67
+ds_file = "Model/Chara/C067.nsbmd.z"
+ds_size = 20060
+ds_nodes = 4
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C09", "C10"]
+status = "swap"
+confidence = "high"
+ps2_gig = "da04499610"
+ps2_name_ids = []
+ps2_joints = 9
+ps2_height = 38.437
+ps2_kind = "prop"
+ps2_scenes = ["R08", "R09"]
+tex_mae = 3.45
+chapter_jaccard = 1.0
+chapter_overlap = 2
+margin = 35.0
+
+[[chara]]
+ds_id = 68
+ds_file = "Model/Chara/C068.nsbmd.z"
+ds_size = 7492
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C16"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "3f3ee83d1c"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 2.15
+ps2_kind = "prop"
+ps2_scenes = ["R02", "R07", "R09"]
+tex_mae = 2.04
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 69.82
+
+[[chara]]
+ds_id = 69
+ds_file = "Model/Chara/C069.nsbmd.z"
+ds_size = 2728
+ds_nodes = 2
+ds_skel_height = 0.1
+ds_kind = "prop"
+ds_chapters = ["C11"]
+status = "swap"
+confidence = "high"
+ps2_gig = "74f0861477"
+ps2_name_ids = []
+ps2_joints = 2
+ps2_height = 0.462
+ps2_kind = "prop"
+ps2_scenes = ["R11"]
+tex_mae = 24.36
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 68.99
+
+[[chara]]
+ds_id = 70
+ds_file = "Model/Chara/C070.nsbmd.z"
+ds_size = 40816
+ds_nodes = 3
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "high"
+ps2_gig = "7f0aa23472"
+ps2_name_ids = []
+ps2_joints = 2
+ps2_height = 19.349
+ps2_kind = "prop"
+ps2_scenes = ["R12"]
+tex_mae = 5.95
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 61.63
+
+[[chara]]
+ds_id = 71
+ds_file = "Model/Chara/C071.nsbmd.z"
+ds_size = 5848
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C10"]
+status = "swap"
+confidence = "high"
+ps2_gig = "c6dc52e890"
+ps2_name_ids = []
+ps2_joints = 2
+ps2_height = 0.508
+ps2_kind = "prop"
+ps2_scenes = ["R09"]
+tex_mae = 3.73
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 101.08
+
+[[chara]]
+ds_id = 72
+ds_file = "Model/Chara/C072.nsbmd.z"
+ds_size = 18608
+ds_nodes = 21
+ds_skel_height = 15.49
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "23097fb570"
+tex_mae = 39.66
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 1.15
+
+[[chara]]
+ds_id = 73
+ds_file = "Model/Chara/C073.nsbmd.z"
+ds_size = 18688
+ds_nodes = 21
+ds_skel_height = 15.49
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "1cb79b6125"
+tex_mae = 32.78
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 5.37
+
+[[chara]]
+ds_id = 74
+ds_file = "Model/Chara/C074.nsbmd.z"
+ds_size = 18608
+ds_nodes = 21
+ds_skel_height = 15.49
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "a74dc40406"
+tex_mae = 36.52
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 1.75
+
+[[chara]]
+ds_id = 75
+ds_file = "Model/Chara/C075.nsbmd.z"
+ds_size = 16524
+ds_nodes = 25
+ds_skel_height = 1.624
+ds_kind = "quadruped"
+ds_chapters = ["C06", "C09"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "3418fcb406"
+tex_mae = 32.56
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 15.41
+
+[[chara]]
+ds_id = 76
+ds_file = "Model/Chara/C076.nsbmd.z"
+ds_size = 16412
+ds_nodes = 25
+ds_skel_height = 1.624
+ds_kind = "quadruped"
+ds_chapters = ["C06", "C09"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "58f18747ab"
+tex_mae = 31.09
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 17.01
+
+[[chara]]
+ds_id = 77
+ds_file = "Model/Chara/C077.nsbmd.z"
+ds_size = 19120
+ds_nodes = 2
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C12"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "814c1add65"
+ps2_name_ids = []
+ps2_joints = 1
+ps2_height = 4.056
+ps2_kind = "prop"
+ps2_scenes = ["R15"]
+tex_mae = 3.57
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 0.0
+
+[[chara]]
+ds_id = 78
+ds_file = "Model/Chara/C078.nsbmd.z"
+ds_size = 19992
+ds_nodes = 8
+ds_skel_height = 3.97
+ds_kind = "prop"
+ds_chapters = ["C17"]
+status = "swap"
+confidence = "medium"
+ps2_gig = "21e506bebe"
+ps2_name_ids = []
+ps2_joints = 17
+ps2_height = 6.175
+ps2_kind = "quadruped"
+ps2_scenes = ["R18"]
+tex_mae = 1.61
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 69.16
+
+[[chara]]
+ds_id = 79
+ds_file = "Model/Chara/C079.nsbmd.z"
+ds_size = 1912
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C14"]
+status = "ds-only"
+confidence = "none"
+best_candidate = "dda4278814"
+tex_mae = 47.2
+chapter_jaccard = 0.333
+chapter_overlap = 1
+margin = 0.77
+
+[[chara]]
+ds_id = 80
+ds_file = "Model/Chara/C080.nsbmd.z"
+ds_size = 2412
+ds_nodes = 1
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "a1a275c4d9"
+tex_mae = 47.78
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 1.52
+
+[[chara]]
+ds_id = 81
+ds_file = "Model/Chara/C081.nsbmd.z"
+ds_size = 17984
+ds_nodes = 21
+ds_skel_height = 15.395
+ds_kind = "humanoid"
+ds_chapters = ["C06"]
+status = "swap"
+confidence = "high"
+ps2_gig = "dbcffa3f64"
+ps2_name_ids = [19]
+ps2_joints = 15
+ps2_height = 17.492
+ps2_kind = "humanoid"
+ps2_scenes = ["R06"]
+tex_mae = 63.2
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 24.77
+
+[[chara]]
+ds_id = 82
+ds_file = "Model/Chara/C082.nsbmd.z"
+ds_size = 30144
+ds_nodes = 2
+ds_skel_height = 0.0
+ds_kind = "prop"
+ds_chapters = ["C18"]
+status = "swap"
+confidence = "high"
+ps2_gig = "90fe76da74"
+ps2_name_ids = []
+ps2_joints = 4
+ps2_height = 201.527
+ps2_kind = "prop"
+ps2_scenes = ["R19"]
+tex_mae = 6.32
+chapter_jaccard = 1.0
+chapter_overlap = 1
+margin = 35.0
+
+[[chara]]
+ds_id = 92
+ds_file = "Model/Chara/C092.nsbmd.z"
+ds_size = 23472
+ds_nodes = 15
+ds_skel_height = 0.0
+ds_kind = "quadruped"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "e5d892f31c"
+tex_mae = 34.44
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 14.34
+
+[[chara]]
+ds_id = 93
+ds_file = "Model/Chara/C093.nsbmd.z"
+ds_size = 24516
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "07bf33aa49"
+tex_mae = 32.18
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 5.54
+
+[[chara]]
+ds_id = 94
+ds_file = "Model/Chara/C094.nsbmd.z"
+ds_size = 28384
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "07bf33aa49"
+tex_mae = 49.03
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 0.4
+
+[[chara]]
+ds_id = 95
+ds_file = "Model/Chara/C095.nsbmd.z"
+ds_size = 27212
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "abb12e8c51"
+tex_mae = 82.95
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 6.95
+
+[[chara]]
+ds_id = 96
+ds_file = "Model/Chara/C096.nsbmd.z"
+ds_size = 28280
+ds_nodes = 21
+ds_skel_height = 15.878
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "1c90e19051"
+tex_mae = 29.37
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 21.24
+
+[[chara]]
+ds_id = 97
+ds_file = "Model/Chara/C097.nsbmd.z"
+ds_size = 29104
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "c067931e66"
+tex_mae = 48.28
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 2.62
+
+[[chara]]
+ds_id = 98
+ds_file = "Model/Chara/C098.nsbmd.z"
+ds_size = 26824
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "07bf33aa49"
+tex_mae = 44.47
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 3.36
+
+[[chara]]
+ds_id = 99
+ds_file = "Model/Chara/C099.nsbmd.z"
+ds_size = 29208
+ds_nodes = 21
+ds_skel_height = 15.424
+ds_kind = "humanoid"
+ds_chapters = []
+status = "ds-only"
+confidence = "none"
+best_candidate = "a1a275c4d9"
+tex_mae = 38.13
+chapter_jaccard = 0.0
+chapter_overlap = 0
+margin = 10.09
