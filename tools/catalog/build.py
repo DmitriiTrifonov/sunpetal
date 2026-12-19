@@ -72,7 +72,9 @@ def from_ui(path, pack_keys):
         note = r['note'] + (' | 8е.1 #%s' % r['row'])
         if missing:
             note += ' | нет в пакете: ' + ';'.join(missing)
-        out.append({'id': r['id'], 'kind': 'pic2d', 'keys': ';'.join(keys), 'source': 'ds', 'variants': '',
+        ps2_src = (r.get('ps2_source') or '').strip()
+        source = 'ps2:' + ps2_src if ps2_src else 'ds'
+        out.append({'id': r['id'], 'kind': 'pic2d', 'keys': ';'.join(keys), 'source': source, 'variants': '',
                     'status': r['status'], 'note': note, 'row': int(r['row'])})
     return out
 

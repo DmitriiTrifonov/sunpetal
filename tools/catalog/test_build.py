@@ -67,6 +67,19 @@ class T(unittest.TestCase):
         self.assertEqual(by['tex.A46_00.bg_402r_001']['keys'], '64x64_5_0000000000000003_0000000000000004')
         build.check(rows, len(rows), None)
 
+    def test_ui_8e1_catalog_has_ps2_sources_for_case_and_menus(self):
+        real_ui = os.path.join(build.ROOT, 'data', 'catalog', 'ui_8e1.tsv')
+        rows = build.from_ui(real_ui, set())
+        build.check(rows, len(rows), rows)
+        by = {r['id']: r for r in rows}
+        self.assertEqual(by['ui.goods.list']['source'], 'ps2:NAKA#15')
+        self.assertEqual(by['ui.case.splash']['source'], 'ps2:NAKA#16')
+        self.assertEqual(by['ui.walk.icons']['source'], 'ps2:NAKA#19')
+        self.assertEqual(by['ui.title']['source'], 'ps2:YOSHI')
+        self.assertEqual(by['ui.guide.page']['source'], 'ds')
+        ps2_rows = [r for r in rows if r['source'].startswith('ps2:')]
+        self.assertGreaterEqual(len(ps2_rows), 10)
+
 
 if __name__ == '__main__':
     unittest.main()
