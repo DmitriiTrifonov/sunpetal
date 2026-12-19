@@ -436,6 +436,28 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
                 .collect();
             done(json!({"motions": sets}))
         }
+        "charbones" => {
+            // screen-space bone positions (DS vs PS2) for replaced characters in the last drawn frame (KT У5.5)
+            // `charbones draw` advances 1 frame with rendering enabled so callers can sample 100+ frames without PNG I/O.
+            if w.first() == Some(&"draw") {
+                sunpetal_runtime::nds::set_draw(true);
+                let r = s.run(1);
+                sunpetal_runtime::nds::set_draw(false);
+                r?;
+            }
+            let rows: Vec<Value> = debug::char_bones()
+                .into_iter()
+                .map(|c| {
+                    let joints: Vec<Value> = c
+                        .joints
+                        .into_iter()
+                        .map(|(name, ds, ps2)| json!({"name": name, "ds": ds, "ps2": ps2}))
+                        .collect();
+                    json!({"model": c.model, "motion": c.motion, "ds_frame": c.ds_frame, "ps2_frame": c.ps2_frame, "height_px": c.height_px, "joints": joints})
+                })
+                .collect();
+            done(json!({"chars": rows}))
+        }
         "poke" => {
             let addr = address(w.first().ok_or("poke ADDR VALUE")?)?;
             let value: u32 = number(w.get(1), "VALUE", None)?;

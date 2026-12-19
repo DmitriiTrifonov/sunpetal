@@ -387,6 +387,7 @@ impl App {
             prompt: self.prompt,
             wide: self.wide_now as f32,
             scroll: (self.paper && self.auto_lower).then_some(self.scroll),
+            movie: None,
         }
     }
 
@@ -1059,6 +1060,7 @@ impl App {
                 prompt: *prompt,
                 wide: *wide_now as f32,
                 scroll: (*paper && *auto_lower).then_some(*scroll),
+                movie: None,
             };
             if let Some(g) = gfx {
                 let layout = layout::find(layouts, &settings.video, &live);
@@ -1162,12 +1164,15 @@ impl App {
                             menu.pack_groups = shared.pack_groups.lock().unwrap().clone();
                             menu.originals = shared.originals.load(Ordering::Relaxed);
                             menu.ultimate = shared.ultimate.load(Ordering::Relaxed);
-                            menu.models = shared.models.load(Ordering::Relaxed);
+                            let caps = config::UltimateCaps::from_bits(shared.ult_caps.load(Ordering::Relaxed));
+                            menu.ult_caps = caps;
                             menu.dump_2d_new = shared.dump_2d_new.load(Ordering::Relaxed);
                             menu.dump_on_touch = shared.dump_on_touch.load(Ordering::Relaxed);
                             action = menu.show(ctx, settings, &names, internal);
                             shared.originals.store(menu.originals, Ordering::Relaxed);
-                            shared.ultimate.store(menu.ultimate, Ordering::Relaxed);
+                            let models_on = caps.models_active(&settings.video.graphics, menu.originals, &settings.ultimate);
+                            shared.ultimate.store(models_on, Ordering::Relaxed);
+                            sunpetal_runtime::ultaudio::set_enabled(caps.audio_active(&settings.video.graphics, menu.originals, &settings.ultimate));
                             shared.dump_2d_new.store(menu.dump_2d_new, Ordering::Relaxed);
                             shared.dump_on_touch.store(menu.dump_on_touch, Ordering::Relaxed);
                         }
@@ -1776,39 +1781,53 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
             Err(e) => eprintln!("SUNPETAL_EXTRA_PACK: {}", e),
         }
     }
-    // K-249: SUNPETAL_ULT_MODELS alone gave the PS2 maps without their pictures (they are in the pack beside the models'
-    // folder, `tools/ult/build_areas.py`: `…/models` and `…/pack`): that pack is laid over the others by itself
-    if let Some(models) = std::env::var_os("SUNPETAL_ULT_MODELS").filter(|v| !v.is_empty()).map(PathBuf::from) {
-        let packs: Vec<PathBuf> = cfg.texture_pack.iter().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();
-        match ult_pictures(&models, &packs) {
-            Some(pack) => {
-                eprintln!("PS2 models' pictures: {}", pack.display());
-                let all: Vec<PathBuf> = packs.into_iter().chain(std::iter::once(pack)).collect();
-                if let Ok(j) = std::env::join_paths(all) {
-                    cfg.texture_pack = Some(PathBuf::from(j));
+    // K-249: SUNPETAL_ULT_MODELS / SUNPETAL_ULT_CHARS alone gave the PS2 models without their pictures (they are in the
+    // `pack` folder beside the models' folder, `tools/ult/build_areas.py` / `build_chars.py`): laid over automatically
+    for var in ["SUNPETAL_ULT_MODELS", "SUNPETAL_ULT_CHARS"] {
+        if let Some(models) = std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from) {
+            let packs: Vec<PathBuf> = cfg.texture_pack.iter().flat_map(|p| std::env::split_paths(p).collect::<Vec<_>>()).collect();
+            match ult_pictures(&models, &packs) {
+                Some(pack) => {
+                    eprintln!("PS2 models' pictures ({var}): {}", pack.display());
+                    let all: Vec<PathBuf> = packs.into_iter().chain(std::iter::once(pack)).collect();
+                    if let Ok(j) = std::env::join_paths(all) {
+                        cfg.texture_pack = Some(PathBuf::from(j));
+                    }
                 }
+                None if models.is_dir() && models.parent().is_none_or(|d| !d.join("pack").is_dir()) && std::env::var_os("SUNPETAL_EXTRA_PACK").is_none() => {
+                    eprintln!("{var} {}: no `pack` folder beside it, the PS2 models go without pictures (SUNPETAL_EXTRA_PACK names them)", models.display())
+                }
+                None => {}
             }
-            None if models.is_dir() && models.parent().is_none_or(|d| !d.join("pack").is_dir()) && std::env::var_os("SUNPETAL_EXTRA_PACK").is_none() => {
-                eprintln!("SUNPETAL_ULT_MODELS {}: no `pack` folder beside it, the PS2 models go without pictures (SUNPETAL_EXTRA_PACK names them)", models.display())
-            }
-            None => {}
         }
     }
-    // the PS2 models: the data files' `MODL` parts (the texture pack and the data file), and `SUNPETAL_ULT_MODELS` (K-241)
-    let mut model_files: Vec<PathBuf> = cfg.texture_pack.iter().flat_map(|p| std::env::split_paths(p)).chain(cfg.data.iter().cloned()).collect();
+    // the PS2 ultimate sections: MODL / ANIM / AUDI / MOVI in the data file and texture pack, plus env flags (K-241, У10.3)
+    let all_data_files: Vec<PathBuf> = cfg.texture_pack.iter().flat_map(|p| std::env::split_paths(p)).chain(cfg.data.iter().cloned()).collect();
+    let mut ult_caps = config::UltimateCaps::from_files(&all_data_files);
+    if std::env::var_os("SUNPETAL_ULT_MODELS").is_some_and(|v| !v.is_empty()) {
+        ult_caps.models = true;
+    }
+    if sunpetal_runtime::ultaudio::env_enabled() {
+        ult_caps.audio = true;
+    }
+    if sunpetal_runtime::ultvideo::enabled() {
+        ult_caps.video = true;
+    }
+    let mut model_files: Vec<PathBuf> = all_data_files;
     model_files.retain(|p| p.is_file() && sunpetal_data::container::Container::tags(p).is_ok_and(|t| t.contains(sunpetal_data::models::TAG)));
     model_files.dedup();
-    let has_models = !model_files.is_empty() || std::env::var_os("SUNPETAL_ULT_MODELS").is_some_and(|v| !v.is_empty());
     sunpetal_runtime::nds::set_model_files(model_files);
     let shared = Shared::new();
-    shared.models.store(has_models, Ordering::Relaxed);
-    shared.ultimate.store(has_models && settings.video.graphics == "ultimate", Ordering::Relaxed);
+    let start_originals = settings.video.graphics == "standard";
+    shared.ult_caps.store(ult_caps.to_bits(), Ordering::Relaxed);
+    shared.ultimate.store(ult_caps.models_active(&settings.video.graphics, start_originals, &settings.ultimate), Ordering::Relaxed);
+    sunpetal_runtime::ultaudio::set_enabled(ult_caps.audio_active(&settings.video.graphics, start_originals, &settings.ultimate));
     shared.scale.store(settings.video.res, Ordering::Relaxed);
     shared.renderer.store((config::parse_renderer(&settings.video.renderer) == Some(sunpetal_runtime::nds::Renderer::Gpu)) as u8, Ordering::Relaxed);
     shared.pipeline.store(settings.emulation.pipeline, Ordering::Relaxed);
     *shared.extras.lock().unwrap() = settings.effects.extras();
     apply_variants(&settings.video.pack_variants);
-    shared.originals.store(settings.video.graphics == "standard", Ordering::Relaxed);
+    shared.originals.store(start_originals, Ordering::Relaxed);
     // the stream must outlive the machine's use of the ring
     let (ring, stream) = if o.mute || scripted {
         (None, None)
@@ -1821,8 +1840,8 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
             }
         }
     };
-    // У7.11: PS2 music tracks from the data file's AUDI section replace the DS BGM
-    let ult_audio = match (&ring, sunpetal_runtime::ultaudio::enabled()) {
+    // У7.11 / У10.3: PS2 music tracks from the data file's AUDI section replace the DS BGM when enabled
+    let ult_audio = match (&ring, ult_caps.audio || sunpetal_runtime::ultaudio::enabled()) {
         (Some(r), true) => cfg.data.as_deref().and_then(|d| audio::UltAudio::open(d, r.clone())),
         _ => None,
     };

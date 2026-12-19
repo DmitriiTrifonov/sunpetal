@@ -502,6 +502,43 @@ pub fn title_menu_in(scale: usize, rgba: &[u8]) -> bool {
     plaque * 100 >= area * MIN_FILL * s * s
 }
 
+/// Cropped active video frame geometry and pixel aspect ratio (SAR) for movie playback (У8.7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MovieFrame {
+    pub size: (f32, f32),
+    pub sar: f32,
+}
+
+#[allow(dead_code)] // wired to the video player layer in У8.4/У8.6
+impl MovieFrame {
+    /// PS2 intro movie (`MOVIE.BIN` #0): letterbox cropped to 720×398, NTSC 4:3 SAR 8:9 (DAR 640/398 ≈ 1.608).
+    pub const PS2_SIZE: (f32, f32) = (720.0, 398.0);
+    pub const PS2_SAR: f32 = 8.0 / 9.0;
+    /// DS native movie (`Move/*.vx`): active frame 256×137, square pixels (DAR 256/137 ≈ 1.869).
+    pub const DS_SIZE: (f32, f32) = (256.0, 137.0);
+    pub const DS_SAR: f32 = 1.0;
+
+    pub const fn ps2() -> Self {
+        Self { size: Self::PS2_SIZE, sar: Self::PS2_SAR }
+    }
+
+    pub const fn ds() -> Self {
+        Self { size: Self::DS_SIZE, sar: Self::DS_SAR }
+    }
+
+    /// Display aspect ratio `width * sar / height`.
+    pub fn display_aspect(self) -> f32 {
+        self.size.0 * self.sar.clamp(0.25, 4.0) / self.size.1.max(1.0)
+    }
+}
+
+/// Single-screen movie layout (`scenes::policy("movie") == Policy::SingleScreen`, У8.7):
+/// only the upper screen is shown with the video's native dimensions and sample aspect ratio.
+pub fn movie(frame: MovieFrame, mode: Mode) -> Layout {
+    let (w, h) = frame.size;
+    Layout { name: "movie", size: (w, h), screens: [Some(Rect { x: 0.0, y: 0.0, w, h }), None], patches: Vec::new(), fit: Fit { mode, par: frame.sar } }
+}
+
 /// What the picture says now, for the layouts that depend on it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Live {
@@ -529,6 +566,8 @@ pub struct Live {
     pub wide: f32,
     /// A page of paper spread over both screens (`paper_in`), scrolled this far down (DS pixels, 0 to 192).
     pub scroll: Option<f32>,
+    /// A fullscreen movie is playing (`PLAYMOVIE` / intro, У8.7): single-screen policy with its frame geometry and SAR.
+    pub movie: Option<MovieFrame>,
 }
 
 /// Whether the lower screen is a sheet of paper (the lost-and-found report, a card of the list: a tan
@@ -610,6 +649,10 @@ pub fn lower_wanted(scale: usize, rgba: &[u8]) -> Option<bool> {
 }
 
 pub fn find(layouts: &[Layout], v: &crate::config::Video, live: &Live) -> Layout {
+    if let Some(frame) = live.movie {
+        // Movie scenes follow `scenes::policy("movie") == Policy::SingleScreen` and keep their own SAR.
+        return movie(frame, Mode::from_name(&v.fit));
+    }
     let mut l = pick(layouts, v, live);
     if live.wide > 0.0 {
         l.widen(live.wide);
@@ -995,6 +1038,7 @@ mod tests {
             prompt: None,
             wide: 0.0,
             scroll: None,
+            movie: None,
         }
     }
 
@@ -1608,5 +1652,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// У8.7 CT: movie layout for PS2 (720×398 SAR 8:9) and DS (256×137 SAR 1:1) on 4:3, 16:9,
+    /// ultrawide 21:9, and portrait phone windows, enforcing single-screen policy (`scenes::policy("movie")`).
+    #[test]
+    fn movie_layout_fits_4x3_16x9_ultrawide_and_portrait_windows() {
+        assert_eq!(crate::scenes::policy("movie"), crate::scenes::Policy::SingleScreen);
+        let layouts = all();
+        let ps2 = MovieFrame::ps2();
+        let ds = MovieFrame::ds();
+        assert!((ps2.display_aspect() - 640.0 / 398.0).abs() < 1e-5);
+        assert!((ds.display_aspect() - 256.0 / 137.0).abs() < 1e-5);
+
+        let wins = [("4:3", (1024.0f32, 768.0f32)), ("16:9", (1920.0, 1080.0)), ("21:9", (2560.0, 1080.0)), ("portrait", (1080.0, 2400.0))];
+
+        for (src_name, frame) in [("ps2", ps2), ("ds", ds)] {
+            let v = crate::config::Video {
+                layout: "stacked".into(),
+                fit: "fit".into(),
+                pixel_aspect: 1.25, // must be ignored in favour of movie SAR
+                ..Default::default()
+            };
+            let live = Live { lower: true, device: true, wide: 40.0, movie: Some(frame), ..Default::default() };
+            let l = find(&layouts, &v, &live);
+            assert_eq!(l.name, "movie");
+            assert!(l.screens[0].is_some() && l.screens[1].is_none(), "{src_name}: movie must be single-screen");
+            assert!(l.patches.is_empty());
+
+            let dar = frame.display_aspect();
+            for (win_name, win) in wins {
+                let rects = l.fit(win);
+                assert!(rects[1].is_none());
+                let r = rects[0].unwrap();
+                let who = format!("{src_name} in {win_name} {win:?}");
+                assert!(r.x >= -0.01 && r.y >= -0.01 && r.x + r.w <= win.0 + 0.01 && r.y + r.h <= win.1 + 0.01, "inside: {who} -> {r:?}");
+                assert!(((r.x + r.w / 2.0) - win.0 / 2.0).abs() < 0.05, "x-centred: {who} -> {r:?}");
+                assert!(((r.y + r.h / 2.0) - win.1 / 2.0).abs() < 0.05, "y-centred: {who} -> {r:?}");
+                assert!((r.w / r.h - dar).abs() < 1e-3, "DAR mismatch: {who} got {} want {}", r.w / r.h, dar);
+            }
+        }
+
+        // Exact framing checks for PS2 720x398 SAR 8:9 (DAR ~1.608):
+        // - on 4:3 (1.333 < 1.608): fits width, letterboxed top/bottom
+        let ps2_fit = movie(ps2, Mode::Fit);
+        let r_4x3 = ps2_fit.fit((1024.0, 768.0))[0].unwrap();
+        assert!(r_4x3.x.abs() < 0.01 && (r_4x3.w - 1024.0).abs() < 0.01 && r_4x3.y > 50.0);
+        // - on 16:9 (1.778 > 1.608): fits height, narrow pillarbox left/right
+        let r_16x9 = ps2_fit.fit((1920.0, 1080.0))[0].unwrap();
+        assert!(r_16x9.y.abs() < 0.01 && (r_16x9.h - 1080.0).abs() < 0.01 && r_16x9.x > 80.0 && r_16x9.x < 100.0);
+        // - Fill mode on 16:9: fills width, crops symmetrically top/bottom, keeps DAR
+        let r_fill = movie(ps2, Mode::Fill).fit((1920.0, 1080.0))[0].unwrap();
+        assert!(r_fill.x.abs() < 0.01 && (r_fill.w - 1920.0).abs() < 0.01 && r_fill.y < -40.0);
+        assert!((r_fill.w / r_fill.h - ps2.display_aspect()).abs() < 1e-3);
+        // - Safe area insets are respected
+        let ins = Insets { left: 100.0, top: 20.0, right: 60.0, bottom: 40.0 };
+        let r_safe = ps2_fit.fit_safe((2400.0, 1080.0), ins)[0].unwrap();
+        assert!(r_safe.x >= 100.0 - 0.01 && r_safe.x + r_safe.w <= 2340.0 + 0.01 && r_safe.y >= 20.0 - 0.01 && r_safe.y + r_safe.h <= 1040.0 + 0.01);
     }
 }

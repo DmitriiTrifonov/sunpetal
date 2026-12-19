@@ -7,7 +7,7 @@ use crate::nativesound::SoundEvent;
 use crate::services::{call_original, mem_read16};
 use std::cell::Cell;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 const BGM_CURRENT_ID: u32 = 0x0209_94C8;
@@ -21,6 +21,7 @@ const SE_STOP: u32 = 0x0205_69E1;
 
 static REPLACED: OnceLock<Mutex<HashSet<i32>>> = OnceLock::new();
 static REPLACED_SE: OnceLock<Mutex<HashSet<i32>>> = OnceLock::new();
+static RUNTIME_ENABLED: AtomicBool = AtomicBool::new(false);
 static SUPPRESSED_STARTS: AtomicU64 = AtomicU64::new(0);
 static SUPPRESSED_SE_STARTS: AtomicU64 = AtomicU64::new(0);
 
@@ -28,9 +29,19 @@ thread_local! {
     static IN_BGM_STOP: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether `SUNPETAL_ULT_AUDIO` is on (`1`, or any value other than empty/`0`).
-pub fn enabled() -> bool {
+/// Whether `SUNPETAL_ULT_AUDIO` is explicitly set in the environment.
+pub fn env_enabled() -> bool {
     std::env::var("SUNPETAL_ULT_AUDIO").is_ok_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Enables or disables PS2 audio replacement from the app menu (`[ultimate] audio`, У10.3).
+pub fn set_enabled(on: bool) {
+    RUNTIME_ENABLED.store(on, Ordering::Relaxed);
+}
+
+/// Whether PS2 audio replacement is active (`SUNPETAL_ULT_AUDIO` or the menu toggle).
+pub fn enabled() -> bool {
+    env_enabled() || RUNTIME_ENABLED.load(Ordering::Relaxed)
 }
 
 fn replaced_set() -> &'static Mutex<HashSet<i32>> {

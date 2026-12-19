@@ -240,6 +240,11 @@ pub fn frame_models() -> Vec<(Option<super::modelsrc::ModelAt>, u32, u8, [i32; 1
     super::nds(|n| n.frame_models())
 }
 
+/// Screen-space bone comparison snapshot for characters drawn in the last frame (KT У5.5).
+pub fn char_bones() -> Vec<super::gx::CharBonesSample> {
+    super::nds(|n| n.char_bones())
+}
+
 /// The rendered frame's 3D stream in pieces (Э4.2.2; empty unless `scene::set_capture` was on while it was built).
 pub fn frame_stream() -> Vec<crate::scene::Piece> {
     super::nds(|n| n.frame_stream())

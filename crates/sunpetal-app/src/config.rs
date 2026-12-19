@@ -281,6 +281,112 @@ pub struct Ui {
     pub full_menu: bool,
 }
 
+/// Per-layer toggles for the "ultimate" graphics level (Р-6, У10.3).
+/// Each layer is active only when `video.graphics == "ultimate"`, its section is present in the
+/// data file, and its toggle here is true.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Ultimate {
+    /// PS2 scene models (`MODL`).
+    pub models: bool,
+    /// PS2 characters and animations (`MODL` + `ANIM`, У5).
+    pub chars: bool,
+    /// PS2 lighting / materials (У6).
+    pub light: bool,
+    /// PS2 music and sound effects (`AUDI`, У7).
+    pub audio: bool,
+    /// PS2 movies (`MOVI`, У8).
+    pub video: bool,
+}
+
+impl Default for Ultimate {
+    fn default() -> Ultimate {
+        Ultimate { models: true, chars: true, light: true, audio: true, video: true }
+    }
+}
+
+/// Which ultimate replacement sections are available in the loaded data files / environment (У10.3).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct UltimateCaps {
+    pub models: bool,
+    pub anim: bool,
+    pub audio: bool,
+    pub video: bool,
+}
+
+/// Section tag for PS2 movies (`MOVI`, У8.3).
+pub const MOVI_TAG: &[u8; 4] = b"MOVI";
+
+impl UltimateCaps {
+    /// True if at least one ultimate section is available, making `Graphics -> Ultimate` selectable.
+    pub fn any(self) -> bool {
+        self.models || self.anim || self.audio || self.video
+    }
+
+    pub fn merge(self, other: Self) -> Self {
+        Self { models: self.models || other.models, anim: self.anim || other.anim, audio: self.audio || other.audio, video: self.video || other.video }
+    }
+
+    pub fn from_tags(tags: &[[u8; 4]]) -> Self {
+        Self {
+            models: tags.contains(sunpetal_data::models::TAG),
+            anim: tags.contains(sunpetal_data::anim::TAG),
+            audio: tags.contains(sunpetal_data::audio::TAG),
+            video: tags.contains(MOVI_TAG),
+        }
+    }
+
+    /// Scans `SPDATA` containers for ultimate sections (`MODL`, `ANIM`, `AUDI`, `MOVI`).
+    pub fn from_files<I, P>(paths: I) -> Self
+    where
+        I: IntoIterator<Item = P>,
+        P: AsRef<std::path::Path>,
+    {
+        let mut caps = Self::default();
+        for p in paths {
+            let p = p.as_ref();
+            if p.is_file() {
+                if let Ok(tags) = sunpetal_data::container::Container::tags(p) {
+                    caps = caps.merge(Self::from_tags(&tags));
+                }
+            }
+        }
+        caps
+    }
+
+    pub fn to_bits(self) -> u8 {
+        (self.models as u8) | ((self.anim as u8) << 1) | ((self.audio as u8) << 2) | ((self.video as u8) << 3)
+    }
+
+    pub fn from_bits(bits: u8) -> Self {
+        Self { models: bits & 1 != 0, anim: bits & 2 != 0, audio: bits & 4 != 0, video: bits & 8 != 0 }
+    }
+
+    /// Effective graphics level given the saved setting, the session F12 `originals` flag, and available sections.
+    pub fn effective_level(self, graphics: &str, originals: bool) -> &'static str {
+        if originals {
+            "standard"
+        } else if graphics == "ultimate" && self.any() {
+            "ultimate"
+        } else {
+            "enhanced"
+        }
+    }
+
+    pub fn models_active(self, graphics: &str, originals: bool, layers: &Ultimate) -> bool {
+        self.effective_level(graphics, originals) == "ultimate" && self.models && layers.models
+    }
+
+    pub fn audio_active(self, graphics: &str, originals: bool, layers: &Ultimate) -> bool {
+        self.effective_level(graphics, originals) == "ultimate" && self.audio && layers.audio
+    }
+
+    #[allow(dead_code)] // used by У8.6 movie player
+    pub fn video_active(self, graphics: &str, originals: bool, layers: &Ultimate) -> bool {
+        self.effective_level(graphics, originals) == "ultimate" && self.video && layers.video
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
 #[serde(default)]
 pub struct Settings {
@@ -288,6 +394,7 @@ pub struct Settings {
     pub ui: Ui,
     pub game: Game,
     pub video: Video,
+    pub ultimate: Ultimate,
     pub audio: Audio,
     pub input: Input,
     pub emulation: Emulation,
@@ -597,6 +704,66 @@ mod tests {
         assert_eq!(back.video.graphics, "standard");
         let old: Settings = toml::from_str("[video]\nres = 2\n").unwrap();
         assert_eq!(old.video.graphics, "enhanced");
+    }
+
+    /// Ultimate layer toggles default to true, survive TOML round-trip, and old configs load cleanly.
+    #[test]
+    fn ultimate_layers_default_to_true_and_round_trip() {
+        let mut s = Settings::default();
+        assert!(s.ultimate.models && s.ultimate.chars && s.ultimate.light && s.ultimate.audio && s.ultimate.video);
+        s.video.graphics = "ultimate".into();
+        s.ultimate.audio = false;
+        s.ultimate.video = false;
+        let back: Settings = toml::from_str(&toml::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.video.graphics, "ultimate");
+        assert!(back.ultimate.models);
+        assert!(!back.ultimate.audio);
+        assert!(!back.ultimate.video);
+        let old: Settings = toml::from_str("[video]\ngraphics = \"ultimate\"\n").unwrap();
+        assert!(old.ultimate.models && old.ultimate.audio && old.ultimate.video);
+    }
+
+    /// `UltimateCaps` detects `MODL`/`ANIM`/`AUDI`/`MOVI` in SPDATA containers and gates layers cleanly.
+    #[test]
+    fn ultimate_caps_detect_sections_and_gate_layers() {
+        fn mk_spdata(name: &str, tags: &[&[u8; 4]]) -> PathBuf {
+            let mut b = b"SPDATA\0\x01".to_vec();
+            b.extend((tags.len() as u32).to_le_bytes());
+            for t in tags {
+                b.extend(*t);
+                b.extend([0u8; 16]);
+            }
+            let p = std::env::temp_dir().join(format!("sunpetal-cfg-{}-{}.data", std::process::id(), name));
+            fs::write(&p, b).unwrap();
+            p
+        }
+        let plain = mk_spdata("plain", &[b"META", b"TEXS"]);
+        let with_audio = mk_spdata("audio", &[b"META", b"AUDI"]);
+        let with_models_mov = mk_spdata("modmov", &[b"MODL", b"ANIM", b"MOVI"]);
+
+        let c0 = UltimateCaps::from_files([&plain]);
+        assert!(!c0.any());
+        assert_eq!(c0.effective_level("ultimate", false), "enhanced");
+
+        let c1 = UltimateCaps::from_files([&with_audio]);
+        assert!(c1.any() && c1.audio && !c1.models && !c1.anim && !c1.video);
+        assert_eq!(c1.effective_level("ultimate", false), "ultimate");
+        assert_eq!(c1.effective_level("ultimate", true), "standard");
+
+        let c2 = UltimateCaps::from_files([&with_audio, &with_models_mov]);
+        assert_eq!(UltimateCaps::from_bits(c2.to_bits()), c2);
+        assert!(c2.models && c2.anim && c2.audio && c2.video);
+
+        let mut layers = Ultimate::default();
+        assert!(c2.models_active("ultimate", false, &layers));
+        assert!(c2.audio_active("ultimate", false, &layers));
+        assert!(c2.video_active("ultimate", false, &layers));
+        layers.audio = false;
+        assert!(!c2.audio_active("ultimate", false, &layers));
+        assert!(!c2.models_active("enhanced", false, &layers));
+        assert!(!c2.models_active("ultimate", true, &layers));
+
+        let _ = (fs::remove_file(plain), fs::remove_file(with_audio), fs::remove_file(with_models_mov));
     }
 
     /// The internal size follows `res` alone; the window scales it without bending a pixel (the

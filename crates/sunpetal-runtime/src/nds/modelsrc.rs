@@ -102,7 +102,7 @@ impl super::Nds {
 
 /// A model file seen in memory, kept between frames (`Nds::model_of`).
 pub(super) struct File {
-    base: u32,
+    pub(super) base: u32,
     pub(super) size: u32,
     pub(super) model: String,
     /// The meshes' display lists: address and size.

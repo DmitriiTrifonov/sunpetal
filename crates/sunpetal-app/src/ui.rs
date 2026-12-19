@@ -49,9 +49,9 @@ pub struct Menu {
     pub pack_groups: std::collections::BTreeMap<String, Vec<String>>,
     /// The game's own pictures instead of the packs (F12; the window copies it from and back to the emulation).
     pub originals: bool,
-    /// The PS2 models are drawn (the level "ultimate"), and whether the data holds any (the window copies both).
+    /// The PS2 replacement models are active (`ultimate`) and which ultimate sections the data holds (`ult_caps`, У10.3).
     pub ultimate: bool,
-    pub models: bool,
+    pub ult_caps: config::UltimateCaps,
     /// Debug: the 2D dumps (the window copies them from and back to the emulation).
     pub dump_2d_new: bool,
     pub dump_on_touch: bool,
@@ -90,7 +90,7 @@ impl Menu {
             pack_groups: Default::default(),
             originals: false,
             ultimate: false,
-            models: false,
+            ult_caps: config::UltimateCaps::default(),
             dump_2d_new: false,
             dump_on_touch: false,
             forced_full: false,
@@ -185,16 +185,11 @@ impl Menu {
         }
     }
 
-    /// The graphics level: the game's own pictures, the packs, or (later) the packs with the PS2 models. `originals` is
-    /// what the machine reads (F12 swaps it for the session); the choice is kept in `video.graphics`.
+    /// The graphics level: the game's own pictures, the packs, or the packs with the available PS2 ultimate layers
+    /// (`MODL`, `ANIM`, `AUDI`, `MOVI`; У10.3). `originals` is what the machine reads (F12 swaps it for the session);
+    /// the choice is kept in `video.graphics`, and per-layer toggles live in `ultimate`.
     fn graphics_row(&mut self, ui: &mut egui::Ui, s: &mut Settings, tx: &dyn Fn(&'static str, &'static str) -> String) {
-        let now = if self.originals {
-            "standard"
-        } else if self.ultimate && self.models {
-            "ultimate"
-        } else {
-            "enhanced"
-        };
+        let now = self.ult_caps.effective_level(&s.video.graphics, self.originals);
         let name = |v: &str| match v {
             "standard" => tx("Standard DS", "Стандартный DS"),
             "ultimate" => tx("Ultimate", "Ультимативный"),
@@ -202,10 +197,7 @@ impl Menu {
         };
         let mut pick = now.to_string();
         let combo_r = Spin::from_label(tx("Graphics (F12: standard / enhanced)", "Графика (F12: стандартный / улучшенный)")).selected_text(name(now)).show(ui);
-        let mut levels = vec!["standard".to_string(), "enhanced".to_string()];
-        if self.models {
-            levels.push("ultimate".to_string());
-        }
+        let levels = graphics_levels(self.ult_caps);
         arrow_pick(ui, &combo_r, &mut pick, &levels);
         if pick != now {
             // F12 only swaps the packs for the game's own pictures: the level it returns to is kept
@@ -214,6 +206,28 @@ impl Menu {
                 self.ultimate = pick == "ultimate";
             }
             s.video.graphics = pick;
+        }
+        if self.ult_caps.effective_level(&s.video.graphics, self.originals) == "ultimate" {
+            self.ultimate = true;
+            ui.indent("ult_layers", |ui| {
+                for layer in visible_ultimate_layers(self.ult_caps) {
+                    match layer {
+                        "models" => {
+                            ui.checkbox(&mut s.ultimate.models, tx("PS2 scene models", "Модели сцен PS2"));
+                        }
+                        "chars" => {
+                            ui.checkbox(&mut s.ultimate.chars, tx("PS2 characters & animations", "Персонажи и анимации PS2"));
+                        }
+                        "audio" => {
+                            ui.checkbox(&mut s.ultimate.audio, tx("PS2 sound (music & effects)", "Звук PS2 (музыка и эффекты)"));
+                        }
+                        "video" => {
+                            ui.checkbox(&mut s.ultimate.video, tx("PS2 movies", "Ролики PS2"));
+                        }
+                        _ => {}
+                    }
+                }
+            });
         }
     }
 
@@ -459,6 +473,7 @@ arrow_pick(ui, &combo_r, &mut s.video.dialogue_text, &["auto".to_string(), "cris
                 }).show(ui);
 arrow_pick(ui, &combo_r, &mut s.video.dialogue_font, &["nunito".to_string(), "noto".to_string(), "rubik".to_string(), "ubuntu".to_string()]);
                 self.variant_rows(ui, s, &tx);
+                self.graphics_row(ui, s, &tx);
                 ui.checkbox(&mut s.video.follow_shape, tx("Window follows the picture's shape", "Окно по форме картинки"));
                 ui.checkbox(&mut s.video.logos_in_turn, tx("Logos in turn when one screen is shown", "Логотипы по очереди, когда виден один экран"));
                 if matches!(s.video.layout.as_str(), "single" | "overlay") && s.video.auto {
@@ -912,6 +927,33 @@ mod pack_tests {
     }
 }
 
+/// Graphics levels offered in the menu: `"ultimate"` appears once any ultimate section is present (У10.3).
+pub fn graphics_levels(caps: config::UltimateCaps) -> Vec<String> {
+    let mut levels = vec!["standard".to_string(), "enhanced".to_string()];
+    if caps.any() {
+        levels.push("ultimate".to_string());
+    }
+    levels
+}
+
+/// Layer sub-items shown under `Graphics -> Ultimate`, matching the sections present in the data file (У10.3).
+pub fn visible_ultimate_layers(caps: config::UltimateCaps) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if caps.models {
+        out.push("models");
+    }
+    if caps.anim {
+        out.push("chars");
+    }
+    if caps.audio {
+        out.push("audio");
+    }
+    if caps.video {
+        out.push("video");
+    }
+    out
+}
+
 #[cfg(test)]
 mod short_tests {
     use super::*;
@@ -951,5 +993,39 @@ mod short_tests {
         m.restart_ask = true;
         m.toggle();
         assert!(!m.main_ask && !m.restart_ask);
+    }
+
+    #[test]
+    fn graphics_levels_offer_ultimate_only_when_any_section_is_present() {
+        let none = config::UltimateCaps::default();
+        assert_eq!(graphics_levels(none), vec!["standard", "enhanced"]);
+        assert!(visible_ultimate_layers(none).is_empty());
+
+        let audio_only = config::UltimateCaps { audio: true, ..Default::default() };
+        assert_eq!(graphics_levels(audio_only), vec!["standard", "enhanced", "ultimate"]);
+        assert_eq!(visible_ultimate_layers(audio_only), vec!["audio"]);
+
+        let all = config::UltimateCaps { models: true, anim: true, audio: true, video: true };
+        assert_eq!(graphics_levels(all), vec!["standard", "enhanced", "ultimate"]);
+        assert_eq!(visible_ultimate_layers(all), vec!["models", "chars", "audio", "video"]);
+    }
+
+    #[test]
+    fn menu_draws_ultimate_layer_subitems_in_both_short_and_full_modes() {
+        let ctx = egui::Context::default();
+        let mut s = Settings::default();
+        s.video.graphics = "ultimate".into();
+        let mut m = Menu::new();
+        m.open = true;
+        m.ult_caps = config::UltimateCaps { models: true, anim: false, audio: true, video: true };
+        for short in [true, false] {
+            m.short = short;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = m.show(ui.ctx(), &mut s, &["stacked", "single"], (512, 384));
+            });
+            out.textures_delta.clear();
+            assert!(!out.shapes.is_empty());
+            assert!(m.ultimate);
+        }
     }
 }

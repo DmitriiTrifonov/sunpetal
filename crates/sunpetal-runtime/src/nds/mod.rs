@@ -526,6 +526,9 @@ pub fn boot(cfg: Config) -> Result<(), String> {
     } else if crate::ultaudio::enabled() {
         note(&format!("ult audio: {} observers", crate::ultaudio::install()));
     }
+    if crate::ultvideo::wanted() {
+        note(&format!("ult video: {} observers", crate::ultvideo::install()));
+    }
     if crate::nativeui::enabled() {
         note(&format!("native ui/modes/tasks: {} handlers", crate::nativeui::install()));
     }

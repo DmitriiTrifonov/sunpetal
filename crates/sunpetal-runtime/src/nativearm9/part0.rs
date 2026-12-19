@@ -7311,6 +7311,7 @@ pub(super) unsafe extern "C" fn fn_0202056c(c: *mut Cpu) {
 }
 
 pub(super) unsafe extern "C" fn fn_020205a8(c: *mut Cpu) {
+    crate::ultvideo::note_start(c);
     let mut blk: u32 = 0;
     loop {
         match blk {

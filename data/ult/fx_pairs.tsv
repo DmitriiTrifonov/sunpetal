@@ -1,0 +1,28 @@
+ds_cmd	ds_args	ps2_kind	ps2_target	params_rule	scenes_agree	confidence
+FADE_OUT	kind[,speed_or_frames]	post+system	System.0(fadeSet)+System.1(WaitFade);whiteFlushTask(R11#52)	DS kind: even(0/4/6)=black, 2/3/5/7=white(0x7FFF), 12/13=instant, -1=clear -> PS2 System.0(target_pct=100,frames,0,color_mode:0/3=black,5/7/1=white), PRIM 0x6 alpha=pct*val/100(max 0x80); short white flash in C11_16=whiteFlushTask(7f RGBA 255,255,255,0x80)	139/283	high
+FADE_IN	speed_or_frames	post+system	System.0(fadeSet,pct=0)+System.1(WaitFade)	DS fade-in speed/frames -> PS2 System.0(target_pct=0,frames,0,color_mode), PRIM 0x6 fade to 0	135/275	high
+START_SHAKE/STOP_SHAKE	amplitude_f32 / none	task	camShake(0x1b8fa0);camShake2/camShake2Kill(R13/R17)	DS camera shake amp(0.015..0.2) until STOP_SHAKE -> PS2 Task camShake (single-shot/timed) or camShake2+camShake2Kill	28/36	high
+EXPLODE/D_EXPLODE	chara_id / none	task	airplane_splash/airplane_splash_go/airplane_splash_kill(+airplaneSE*)	DS explosion on chara 47 (airplane) -> PS2 airplane_splash (NAKA#17, mode 0xc sprite+uv, 144 el; go arg=bomb_frame 300..535)	23/23	high
+EXPLODE2/D_EXPLODE2	pos(x,y,z) / none	task	pasoExplosion_task/pasoExplosion_go/pasoExplosion_kill(R04)	DS C04_30/31 PC explosion at (3.55,19.24,12.98) -> PS2 R04 pasoExplosion_task (NAKA#17, mode 0xc sprite+uv, 100 el)	2/2	high
+EXPLODE3/D_EXPLODE3	pos(x,y,z) / none	task	EffExplosion/effExplosion_go+spice_smoke/spice_smoke_kill(R12)	DS C12_09/09A explosion at (-119.49,0.2,-110.42) -> PS2 R12 EffExplosion (NAKA#17, 144 el) + spice_smoke (50 el)	2/2	high
+EXPLODE4/D_EXPLODE4	pos(x,y,z) / none	task	exp_movie/exp_movie_go/exp_movie_kill(R13#55)	DS C13_18 explosion at (20.11,55.0,1.685) -> PS2 R13#55 exp_movie (NAKA#14, IPU ipum video, ~30fps)	1/1	high
+EYEBEAM/D_EYEBEAM	chara_id[,flag] / none	task	tGlowEyesTaskPeter(OP);tGlowEyesTaskStep(R12#46)+tKillGlowEyesTask	DS C00_03(id=4 Peter) -> OP tGlowEyesTaskPeter(0x1bea60); DS C12_09/09A(id=22,1 Step) -> R12#46 tGlowEyesTaskStep; stop=tKillGlowEyesTask(0x1bf650)	3/3	high
+PAPER	pos(x,y,z)	task	weding_eff/weding_go/weding_kill(R10)	DS C08_12 confetti at (-3.0,7.0,-27.0) -> PS2 R10 weding_eff (procedural mode 0x5 tri, 4 el, no NAKA)	1/1	high
+RADIATE/D_RADIATE	pos(x,y,z) / none	task	dais_flash/dais_flash_kill(R17#38)	DS C16_02 flash at (2.205,0.52,-0.0075) -> PS2 R17#38 dais_flash (procedural mode 0x7 tri, 50 el, no NAKA)	1/1	high
+RING	pos(x,y,z),vel(vx,vy,vz)	task	plutonium_Beam(R17#56)	DS C16_09 energy ring (2 calls before DEATHBALL type=0) -> PS2 R17#56 plutonium_Beam (2 calls @951,@2497; mode 0x6 tri, 64 el)	1/1	high
+DEATHBALL/D_DEATHBALL	pos(x,y,z),vel(vx,vy,vz),type / none	task	plutonium_Beam(type=0)+plutonium_Beam2(type=1)(R17#56)	DS C16_09 projectile (2x type=0, 1x type=1) -> PS2 R17#56 plutonium_Beam (mode 0x6 tri, 64 el) + plutonium_Beam2 (@1438; mode 0x3 tri+tex, 96 el)	1/1	high
+SMOKE	pos(x,y,z)	task	ele_smk/ele_smk_go/ele_smk_kill(R17#56)	DS C16_09 beam smoke at (67.373,0,18.169) -> PS2 R17#56 ele_smk (NAKA#17, mode 0xc sprite+uv, 144 el)	1/1	high
+LIGHTER/D_LIGHTER	param(18) / none	task	lighter_movie/lighter_movie_go/lighter_movie_kill(R09)	DS C10_30 lighter flame -> PS2 R09 lighter_movie (NAKA#13, IPU ipum video, FB=16 QSC=26)	1/1	high
+SPLASH/D_SPLASH	chara_id,scale,angle / none	task	ship_splash/ship_splash2/ship_splash_kill(R08/R12/R13/R18)	DS boat wake splash (chara 63 in C09_500/C12_01/C13_BOAT/A17_30_BOAT) -> PS2 ship_splash/ship_splash2 (NAKA#5, mode 0x9 points)	4/4	high
+START_TEXMOVIE/STOP_TEXMOVIE	[idx] / none	task	TvPro_task(R03);pda_movie(R06);theater_movie(R15)	DS texture video (C03_07/23 TV, C06_18 PDA, C14_55/56 theater) -> PS2 IPU ipum tasks (NAKA#10/11/18, ~30fps, *_go/*_kill)	5/5	high
+CALLKATHARINE	type,flag	task	taskCallKatharine/setCallKatharineType/readCallKatharineVab(0x1e0de0)	DS Katharine minigame launch (131 scenes) -> PS2 taskCallKatharine + setCallKatharineType + readCallKatharineVab	127/131	high
+ELEVATOR	floor_labels[4]	task	WAirportHallTask(R19,0x1afca0)	DS A18_F1/F2/F3_ELEVATOR floor selector -> PS2 R19 WAirportHallTask (F-245)	3/3	high
+SHOOT_SETUP/SHOOT_START	none	task	WDensanTask(R13#46)	DS C13_10 shooting/calc sequence -> PS2 R13#46 WDensanTask (slot 13)	1/1	medium
+SR_START/OPEN/CLOSE/END	slot,id,pos,size	task	WStaffRollInitTask(R19)	DS C18_24 staff roll overlay -> PS2 R19 WStaffRollInitTask	8/8	high
+ED_TEXT_START/OPEN/CLOSE	origin,size[,flag]	task	WEndingTask+tTakeOffTaskInit(R19)	DS C18_24 ending text boxes -> PS2 R19 WEndingTask + tTakeOffTaskInit	7/25	high
+ED_WIPE	none	task+post	WEndingTask+System.0(R19)	DS C18_24 ending wipe transitions (34 calls) -> PS2 R19 WEndingTask / System.0 fade	7/7	medium
+PLAYMOVIE	none	movie	MOVIE.BIN#1(ov5/C00_13; #0=intro)+door_flash(OP,0x196150)	DS C00_13/13A movie01.vx -> PS2 MOVIE.BIN#1 (verified in У8.8, corr 0.9983)	2/2	high
+F_S_R	none	task	tTitleTask/tCelicaTaskOP0(OP,0x1bdfc0)	DS C00_18 F.S.R. logo overlay -> PS2 OP tTitleTask / tCelicaTaskOP0 (F-73)	1/1	medium
+WINK	chara_id,state(0|1)	chara	Chara.SetBlinkStateChara(0x15c750)	DS explicit eye blink toggle (509 calls) -> PS2 Chara.SetBlinkStateChara(0=open/reset_182, 1=half, 2=closed; 73 calls) + auto blink mBlinkCounter=182	143/143	high
+GOTTU	pos(x,y,z),angle(180)	ds-only	-	DS C05_33 impact/hit flash at (-0.3,1.8,12.0); paired R05#50 has only airplane_splash (no dedicated PS2 task; R05 afterimageTask is unused)	0/1	ds-only
+SETSCREEN/ACTSCREEN	screen_id(0|1) / none	ds-only	-	Nintendo DS dual-screen routing (top/bottom LCD, 44/42 calls); no PS2 equivalent (single screen)	0/25	ds-only

@@ -171,12 +171,25 @@ impl Vab {
 
 /// Decodes raw PS1/PS2 SPU ADPCM blocks (16 bytes -> 28 signed 16-bit samples each).
 pub fn decode_vag(data: &[u8]) -> Vec<i16> {
+    decode_vag_loop(data).0
+}
+
+/// Decodes raw PS1/PS2 SPU ADPCM blocks and extracts the loop range `(start_sample, end_sample)`
+/// from block flag bytes (`bit 0` = loop end, `bit 1` = loop repeat, `bit 2` = loop start).
+pub fn decode_vag_loop(data: &[u8]) -> (Vec<i16>, Option<(usize, usize)>) {
     let blocks = data.len() / 16;
     let mut out = Vec::with_capacity(blocks * 28);
     let (mut p1, mut p2) = (0i32, 0i32);
-    for blk in data.chunks_exact(16) {
+    let mut loop_start: Option<usize> = None;
+    let mut loop_end: Option<usize> = None;
+    let mut loop_repeat = false;
+    for (bi, blk) in data.chunks_exact(16).enumerate() {
         let shift = (blk[0] & 0x0F) as u32;
         let flt = (blk[0] >> 4) as usize;
+        let flags = blk[1];
+        if (flags & 0x04) != 0 && loop_start.is_none() {
+            loop_start = Some(bi * 28);
+        }
         let (c1, c2) = FILTER_COEFF[if flt < FILTER_COEFF.len() { flt } else { 0 }];
         for &byte in &blk[2..16] {
             for nib in [byte >> 4, byte & 0x0F] {
@@ -188,8 +201,21 @@ pub fn decode_vag(data: &[u8]) -> Vec<i16> {
                 out.push(sample as i16);
             }
         }
+        if (flags & 0x02) != 0 {
+            loop_repeat = true;
+        }
+        if (flags & 0x01) != 0 && loop_end.is_none() {
+            loop_end = Some((bi + 1) * 28);
+        }
     }
-    out
+    let range = if loop_repeat {
+        let start = loop_start.unwrap_or(0);
+        let end = loop_end.unwrap_or(out.len());
+        (end > start && end <= out.len()).then_some((start, end))
+    } else {
+        None
+    };
+    (out, range)
 }
 
 /// Parses all `(Vab, header_record_idx, vb_record_idx)` banks from an `LF` archive (`GDB.BIN`, `WAT.BIN`).

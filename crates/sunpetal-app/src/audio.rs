@@ -837,6 +837,12 @@ impl UltAudio {
 
     fn handle(&self, _vb: u64, ev: sunpetal_runtime::nativesound::SoundEvent) {
         use sunpetal_runtime::nativesound::SoundEvent;
+        if !sunpetal_runtime::ultaudio::enabled() {
+            if matches!(ev, SoundEvent::BgmStart { .. } | SoundEvent::BgmStop { .. }) {
+                self.ring.ult_stop(0);
+            }
+            return;
+        }
         match ev {
             SoundEvent::BgmStart { bgm_id, .. } => self.play(bgm_id),
             SoundEvent::BgmPause { fade, .. } => self.ring.ult_pause(fade),
@@ -1163,6 +1169,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("sunpetal-ult-audio-{}.data", std::process::id()));
         std::fs::write(&path, container.to_bytes().unwrap()).unwrap();
         let ring = Ring::new();
+        sunpetal_runtime::ultaudio::set_enabled(true);
         let ult = UltAudio::open(&path, ring.clone()).expect("AUDI data opens");
         // DS BGM id 64 is mapped to pcm0:29 in data/ult/audio_map.tsv
         ult.handle(0, SoundEvent::BgmStart { bgm_id: 64, sdat_id: 0, is_strm: false, slot: 0 });

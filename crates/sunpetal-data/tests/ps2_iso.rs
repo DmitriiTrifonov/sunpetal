@@ -916,3 +916,302 @@ fn audi_section_opus_size_budget_on_ps2_pcm() {
     );
     assert!(projected_mb < 150.0, "projected AUDI music size {projected_mb:.1} MB >= 150 MB");
 }
+
+#[test]
+fn seq_tracks_match_export_and_synthesize_all_14() {
+    use sunpetal_data::ps2::{lf, seq, sha1::sha1_hex, vab};
+    let (Some(iso_path), Some(export)) = (env("SUNPETAL_PS2_ISO"), env("SUNPETAL_PS2_EXPORT")) else {
+        return;
+    };
+    let mut iso = Iso::open(File::open(iso_path).unwrap()).unwrap();
+    let mut files = std::collections::HashMap::new();
+    let gdb_path = load_file(&mut iso, &mut files, "GDB.BIN");
+    let gdb_raw = &files[&gdb_path];
+    let gdb_arch = lf::parse(gdb_raw).unwrap();
+    let gdb_banks = vab::parse_lf_banks(gdb_raw).unwrap();
+    let vab_table = seq::vab_table_from_gdb(gdb_raw).unwrap();
+    assert_eq!(vab_table, seq::DEFAULT_VAB_TABLE);
+
+    let seqs = seq::parse_gdb_seqs(gdb_raw).unwrap();
+    assert_eq!(seqs.len(), seq::SEQ_COUNT);
+
+    let ref_json: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(export.join("audio/seq.json")).unwrap()).unwrap();
+    assert_eq!(ref_json.len(), seq::SEQ_COUNT);
+
+    let mut smf_matches = 0usize;
+    let mut quiet = Vec::new();
+    for ((i, (s, vab_id)), r) in seqs.iter().enumerate().zip(ref_json.iter()) {
+        assert_eq!(i as u64, r["id"].as_u64().unwrap());
+        assert_eq!(*vab_id as u64, r["vab_id"].as_u64().unwrap());
+        assert_eq!(s.header.resolution as u64, r["resolution"].as_u64().unwrap());
+        assert_eq!(s.duration_ticks(), r["duration_ticks"].as_u64().unwrap());
+        let ref_secs = r["duration_seconds"].as_f64().unwrap();
+        assert!((s.duration_seconds() - ref_secs).abs() < 1e-5, "SEQ {i}: dur {} vs {ref_secs}", s.duration_seconds());
+        assert_eq!(s.events.len() as u64, r["events"].as_u64().unwrap());
+        assert_eq!(s.byte_len as u64, r["bytes"].as_u64().unwrap());
+
+        let ref_tempos: Vec<(u64, u32)> = r["tempos"].as_array().unwrap().iter().map(|t| (t["tick"].as_u64().unwrap(), t["tempo_us"].as_u64().unwrap() as u32)).collect();
+        assert_eq!(s.tempos(), ref_tempos, "SEQ {i} tempos mismatch");
+
+        let smf = s.to_smf();
+        let ref_mid = std::fs::read(export.join(format!("audio/seq/{i}.mid"))).unwrap();
+        if sha1_hex(&smf) == sha1_hex(&ref_mid) {
+            smf_matches += 1;
+        }
+
+        // Synthesize through the paired VAB bank and check duration (±1%) and non-silence
+        let (ref bank, _, vb_idx) = gdb_banks[*vab_id];
+        let vb = gdb_arch.data(gdb_raw, vb_idx).unwrap();
+        let pcm = seq::render(s, bank, vb, seq::SAMPLE_RATE);
+        let rendered_secs = (pcm.len() / 2) as f64 / f64::from(seq::SAMPLE_RATE);
+        let rel_err = (rendered_secs - ref_secs).abs() / ref_secs.max(1e-6);
+        assert!(rel_err < 0.01, "SEQ {i}: rendered {rendered_secs:.4}s vs ref {ref_secs:.4}s (err {rel_err:.4})");
+        let peak = pcm.iter().map(|x| x.unsigned_abs()).max().unwrap_or(0);
+        let rms = (pcm.iter().map(|&x| f64::from(x) * f64::from(x)).sum::<f64>() / pcm.len().max(1) as f64).sqrt();
+        eprintln!("SEQ {i:2}: vab={vab_id:2} dur={rendered_secs:7.3}s (ref {ref_secs:7.3}s) peak={peak:5} rms={rms:6.1}");
+        if peak < 100 {
+            quiet.push((i, peak));
+        }
+    }
+    eprintln!("SEQ checked: 14/14, SMF SHA-1 exact matches: {smf_matches}/14, quiet: {quiet:?}");
+    assert_eq!(smf_matches, 14, "SMF export should match sunpetal-ee audio/seq/*.mid byte-for-byte");
+    assert!(quiet.is_empty(), "some SEQ tracks synthesized silently: {quiet:?}");
+}
+
+#[test]
+fn pss_movies_match_recon_frame_counts_and_audio_durations() {
+    use sunpetal_data::ps2::pss;
+    let Some(iso_path) = env("SUNPETAL_PS2_ISO") else {
+        return;
+    };
+    let mut iso = Iso::open(File::open(iso_path).unwrap()).unwrap();
+    let movies = pss::read_movies(&mut iso).unwrap();
+    assert_eq!(movies.len(), 2, "MOVIE.BIN should contain 2 PSS streams");
+    assert_eq!(movies[0].file_offset, 0x800);
+    assert_eq!(movies[1].file_offset, 0x1117_D000);
+
+    for m in &movies {
+        let raw = iso.read(m.lba, m.size).unwrap();
+        let st = pss::inspect(&raw).unwrap();
+        let vh = st.video_header.expect("MPEG-2 sequence header");
+        let a0 = &st.audio[&0];
+        let a1 = &st.audio[&1];
+        let d0 = a0.duration_seconds().unwrap();
+        let d1 = a1.duration_seconds().unwrap();
+        eprintln!(
+            "movie #{}: size={} video={} B ({}x{}, {:.2} fps, {} frames), audio0={:.2}s ({} B, decl {:?}), audio1={:.2}s ({} B, decl {:?})",
+            m.index,
+            m.size,
+            st.video_bytes,
+            vh.width,
+            vh.height,
+            vh.fps().unwrap_or(0.0),
+            st.video_frames,
+            d0,
+            a0.raw_bytes,
+            a0.declared_len,
+            d1,
+            a1.raw_bytes,
+            a1.declared_len
+        );
+        for tr in [a0, a1] {
+            let h = tr.header.unwrap();
+            assert_eq!((h.codec, h.sample_rate, h.channels, h.interleave), (1, 48_000, 2, 0x200));
+            assert_eq!(tr.declared_len, Some(tr.raw_bytes as u32));
+        }
+        if m.index == 0 {
+            assert_eq!((vh.width, vh.height), (720, 480));
+            assert_eq!(st.video_frames, 5940);
+            assert!((d0 - 194.4).abs() < 0.2, "movie 0 audio0 duration {d0}");
+            assert!((d1 - 194.4).abs() < 0.2, "movie 0 audio1 duration {d1}");
+        } else {
+            assert_eq!((vh.width, vh.height), (640, 480));
+            assert!((7870..=7900).contains(&st.video_frames), "movie 1 frames {}", st.video_frames);
+            assert!((d0 - 257.7).abs() < 0.2, "movie 1 audio0 duration {d0}");
+            assert!((d1 - 261.1).abs() < 0.2, "movie 1 audio1 duration {d1}");
+        }
+    }
+}
+
+fn hash_iso_file(f: &mut File, lba: u32, size: u32) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    use sunpetal_data::ps2::{iso::SECTOR, sha1::Sha1};
+    f.seek(SeekFrom::Start(u64::from(lba) * SECTOR)).unwrap();
+    let mut h = Sha1::new();
+    let mut left = size as usize;
+    let mut buf = vec![0u8; 1 << 20];
+    while left > 0 {
+        let take = left.min(buf.len());
+        f.read_exact(&mut buf[..take]).unwrap();
+        h.update(&buf[..take]);
+        left -= take;
+    }
+    h.finish_hex()
+}
+
+#[test]
+fn jp_and_en_discs_compare_files_and_sections() {
+    use std::collections::BTreeMap;
+    use sunpetal_data::ps2::{lf, scenedb, sha1::Sha1};
+    let (Some(en_path), Some(jp_path)) = (env("SUNPETAL_PS2_ISO"), env("SUNPETAL_PS2_ISO_JP")) else {
+        return;
+    };
+    let mut en_iso = Iso::open(File::open(&en_path).unwrap()).unwrap();
+    let mut jp_iso = Iso::open(File::open(&jp_path).unwrap()).unwrap();
+    let en_files: BTreeMap<String, _> = en_iso.files().unwrap().into_iter().collect();
+    let jp_files: BTreeMap<String, _> = jp_iso.files().unwrap().into_iter().collect();
+    assert_eq!(en_files.keys().collect::<Vec<_>>(), jp_files.keys().collect::<Vec<_>>(), "file lists differ");
+    assert_eq!(en_files.len(), 44);
+
+    let mut en_raw_f = File::open(&en_path).unwrap();
+    let mut jp_raw_f = File::open(&jp_path).unwrap();
+
+    let mut same_files = 0usize;
+    let mut diff_files = Vec::new();
+    let mut file_hashes: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for (path, en_e) in &en_files {
+        let jp_e = &jp_files[path];
+        let en_h = hash_iso_file(&mut en_raw_f, en_e.lba, en_e.size);
+        let jp_h = hash_iso_file(&mut jp_raw_f, jp_e.lba, jp_e.size);
+        file_hashes.insert(path.clone(), (jp_h.clone(), en_h.clone()));
+        if en_h == jp_h && en_e.size == jp_e.size {
+            same_files += 1;
+        } else {
+            diff_files.push((path.clone(), jp_e.size, en_e.size, jp_h, en_h));
+        }
+    }
+    eprintln!("ISO files: total={} identical={} differing={}", en_files.len(), same_files, diff_files.len());
+    for (p, jsz, esz, jh, eh) in &diff_files {
+        eprintln!("  DIFF {p}: jp={jsz} ({}) vs en={esz} ({})", &jh[..12], &eh[..12]);
+    }
+
+    // Aggregate section digests for MODL (Scene3D/Chara/Item/Shadow), ANIM (MotionPack),
+    // AUDI (GDB/WAT/PCM0..2), MOVI (MOVIE.BIN + NAKA ipum records 10,11,13,14).
+    let mut h_modl_jp = Sha1::new();
+    let mut h_modl_en = Sha1::new();
+    let mut h_anim_jp = Sha1::new();
+    let mut h_anim_en = Sha1::new();
+    let mut h_audi_jp = Sha1::new();
+    let mut h_audi_en = Sha1::new();
+    let mut h_movi_jp = Sha1::new();
+    let mut h_movi_en = Sha1::new();
+
+    for path in en_files.keys() {
+        let up = path.to_uppercase();
+        if up.ends_with("GDB.BIN") || up.ends_with("WAT.BIN") || up.contains("PCM") {
+            let (jh, eh) = &file_hashes[path];
+            h_audi_jp.update(path.as_bytes());
+            h_audi_jp.update(jh.as_bytes());
+            h_audi_en.update(path.as_bytes());
+            h_audi_en.update(eh.as_bytes());
+        }
+        if up.ends_with("MOVIE.BIN") {
+            let (jh, eh) = &file_hashes[path];
+            h_movi_jp.update(path.as_bytes());
+            h_movi_jp.update(jh.as_bytes());
+            h_movi_en.update(path.as_bytes());
+            h_movi_en.update(eh.as_bytes());
+        }
+    }
+
+    // Inspect scene archives (OP.BIN, R00..R19.BIN) and NAKA/YOSHI record-by-record
+    let mut scene_diff_by_role: BTreeMap<String, usize> = BTreeMap::new();
+    let mut modl_diffs = Vec::new();
+    let mut anim_diffs = Vec::new();
+    for path in en_files.keys() {
+        let up = path.to_uppercase();
+        if !up.contains("EVENT/") && !up.ends_with("NAKA.BIN") && !up.ends_with("YOSHI.BIN") {
+            continue;
+        }
+        let en_raw = en_iso.file(path).unwrap();
+        let jp_raw = jp_iso.file(path).unwrap();
+        let (Ok(en_arc), Ok(jp_arc)) = (lf::parse(&en_raw), lf::parse(&jp_raw)) else {
+            continue;
+        };
+        let n = en_arc.records.len().max(jp_arc.records.len());
+        if up.contains("EVENT/") {
+            let db = scenedb::parse_db(en_arc.data(&en_raw, 0).unwrap()).unwrap();
+            let roles = scenedb::roles(&db, en_arc.records.len());
+            for i in 0..n {
+                let er = en_arc.data(&en_raw, i).unwrap_or(&[]);
+                let jr = jp_arc.data(&jp_raw, i).unwrap_or(&[]);
+                let role = roles.get(i).map(|s| s.as_str()).unwrap_or("oob");
+                if matches!(role, "Scene3D" | "Chara" | "Item" | "Shadow") {
+                    h_modl_jp.update(path.as_bytes());
+                    h_modl_jp.update(&(i as u32).to_le_bytes());
+                    h_modl_jp.update(jr);
+                    h_modl_en.update(path.as_bytes());
+                    h_modl_en.update(&(i as u32).to_le_bytes());
+                    h_modl_en.update(er);
+                    if er != jr {
+                        modl_diffs.push((path.clone(), i, role.to_string(), jr.len(), er.len()));
+                    }
+                } else if role == "MotionPack" {
+                    h_anim_jp.update(path.as_bytes());
+                    h_anim_jp.update(&(i as u32).to_le_bytes());
+                    h_anim_jp.update(jr);
+                    h_anim_en.update(path.as_bytes());
+                    h_anim_en.update(&(i as u32).to_le_bytes());
+                    h_anim_en.update(er);
+                    if er != jr {
+                        anim_diffs.push((path.clone(), i, jr.len(), er.len()));
+                    }
+                }
+                if er != jr {
+                    *scene_diff_by_role.entry(role.to_string()).or_insert(0) += 1;
+                }
+            }
+        } else if up.ends_with("NAKA.BIN") {
+            let mut naka_diffs = Vec::new();
+            for i in 0..n {
+                let er = en_arc.data(&en_raw, i).unwrap_or(&[]);
+                let jr = jp_arc.data(&jp_raw, i).unwrap_or(&[]);
+                if matches!(i, 10 | 11 | 13 | 14) {
+                    h_movi_jp.update(b"NAKA");
+                    h_movi_jp.update(&(i as u32).to_le_bytes());
+                    h_movi_jp.update(jr);
+                    h_movi_en.update(b"NAKA");
+                    h_movi_en.update(&(i as u32).to_le_bytes());
+                    h_movi_en.update(er);
+                }
+                if er != jr {
+                    naka_diffs.push((i, jr.len(), er.len()));
+                }
+            }
+            eprintln!("NAKA.BIN differing records ({}/{}): {:?}", naka_diffs.len(), n, naka_diffs);
+        } else if up.ends_with("YOSHI.BIN") {
+            let mut yoshi_diffs = Vec::new();
+            for i in 0..n {
+                let er = en_arc.data(&en_raw, i).unwrap_or(&[]);
+                let jr = jp_arc.data(&jp_raw, i).unwrap_or(&[]);
+                if er != jr {
+                    yoshi_diffs.push((i, jr.len(), er.len()));
+                }
+            }
+            eprintln!("YOSHI.BIN differing records ({}/{}): {:?}", yoshi_diffs.len(), n, yoshi_diffs);
+        }
+    }
+
+    let (modl_jp, modl_en) = (h_modl_jp.finish_hex(), h_modl_en.finish_hex());
+    let (anim_jp, anim_en) = (h_anim_jp.finish_hex(), h_anim_en.finish_hex());
+    let (audi_jp, audi_en) = (h_audi_jp.finish_hex(), h_audi_en.finish_hex());
+    let (movi_jp, movi_en) = (h_movi_jp.finish_hex(), h_movi_en.finish_hex());
+
+    eprintln!("Scene record diffs by role: {scene_diff_by_role:?}");
+    eprintln!("Section SHA-1 comparison (JP vs EN):");
+    eprintln!("  MODL: jp={modl_jp} en={modl_en} eq={}", modl_jp == modl_en);
+    eprintln!("  ANIM: jp={anim_jp} en={anim_en} eq={}", anim_jp == anim_en);
+    eprintln!("  AUDI: jp={audi_jp} en={audi_en} eq={}", audi_jp == audi_en);
+    eprintln!("  MOVI: jp={movi_jp} en={movi_en} eq={}", movi_jp == movi_en);
+    if !modl_diffs.is_empty() {
+        eprintln!("  MODL diffs ({}): {:?}", modl_diffs.len(), modl_diffs);
+    }
+    if !anim_diffs.is_empty() {
+        eprintln!("  ANIM diffs ({}): {:?}", anim_diffs.len(), anim_diffs);
+    }
+
+    assert_eq!(modl_jp, modl_en, "MODL records differ between JP and EN");
+    assert_eq!(anim_jp, anim_en, "ANIM MotionPack records differ between JP and EN");
+    assert_eq!(audi_jp, audi_en, "AUDI files differ between JP and EN");
+    assert_eq!(movi_jp, movi_en, "MOVI streams differ between JP and EN");
+}

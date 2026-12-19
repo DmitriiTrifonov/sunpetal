@@ -53,6 +53,7 @@ pub mod scriptvm;
 pub mod selftest;
 pub mod services;
 pub mod ultaudio;
+pub mod ultvideo;
 pub use sunpetal_data::nitrofs;
 #[cfg(feature = "debug-tools")]
 pub mod session;

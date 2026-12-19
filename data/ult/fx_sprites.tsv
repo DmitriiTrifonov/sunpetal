@@ -1,0 +1,10 @@
+ds_file	ds_name	ds_size	ds_key	in_allow	ps2_id	ps2_kind	ps2_size	mae	corr	status
+Model/NRing.nsbtx	Ring_	64x64	64x64_1_02355e5df76d731a_d37d1a947af103c0.png	0	1bc31ee62b_fe94830f	model_window	128x16	67.3	0.7323	no-match
+Model/deathball.nsbtx	deathball	64x64	64x64_1_3c73531faed6843c_caea1c618cd1f642.png	0	d89e850593_f0383839	tblock	128x64	72.9	0.6546	no-match
+Model/explode.nsbtx	Exp_06	32x32	32x32_3_9b54d1a8e14af693_977609b05d25a787.png	0	d7b4b468f9_-	tblock	128x128	73.7	0.4969	no-match
+Model/explode2.nsbtx	explode2	32x64	32x64_1_d38833b0fd92f291_33b593e4bea3ed7c.png	0	9c6feb2f50_9a229766	tblock	128x64	31.4	0.3787	no-match
+Model/explode4.nsbtx	eleki_bomb02	256x64	256x64_5_75c35a92bcbe3a44_192a426b36102e2b.png	0	a4ea521677_2fcb0a87	tblock	256x128	42.3	0.4280	no-match
+Model/eyebeam.nsbtx	eyebeam	32x32	32x32_6_f0c2f6ecdd5ea0eb_0a994907b6f56de3.png	0	60cacbf3d7_17038b2f	tblock	32x32	3.0	0.0000	no-match
+Model/fire.nsbtx	fire001	128x32	128x32_5_636f18fdfc8a7d39_f25b8324daa3e4ff.png	0	39afd7de68_59c57bbd	tblock	16x64	32.6	0.6673	no-match
+Model/sky_sprite.nsbtx	sky4-4	64x64	64x64_5_850e00ad9ecd109c_42f4140935ca162e.png	0	bb605865a5_295956dc	tblock	128x128	4.4	0.9975	match
+Model/sky_sprite_2.nsbtx	sky4-5	64x64	64x64_5_334f7c956ab6f950_c8fa05ce71bef221.png	1	bb605865a5_295956dc	tblock	128x128	6.0	0.9886	match
