@@ -636,6 +636,8 @@ pub struct Extras {
     pub filter: TexFilter,
     /// Anti-aliasing of polygon edges: 0 off, 2 (2x2 samples per pixel), 4 (4x4); supersampling.
     pub msaa: u8,
+    /// Anisotropic texture filtering on the GPU backend only (У6.8): 0 off (default, parity mode), 2, 4, 8 or 16.
+    pub anisotropy: u8,
 }
 
 /// Texture filtering of the 3D.
@@ -1148,7 +1150,7 @@ impl TexFilter {
 
 impl Default for Extras {
     fn default() -> Extras {
-        Extras { outline: 0.0, outline_width: 0.5, shadow: 0.0, shadow_radius: 2.0, filter: TexFilter::Nearest, msaa: 0 }
+        Extras { outline: 0.0, outline_width: 0.5, shadow: 0.0, shadow_radius: 2.0, filter: TexFilter::Nearest, msaa: 0, anisotropy: 0 }
     }
 }
 
@@ -1253,6 +1255,13 @@ pub fn set_extras(e: Extras) {
                 0..=1 => 0,
                 2..=3 => 2,
                 _ => 4,
+            },
+            anisotropy: match e.anisotropy {
+                0..=1 => 0,
+                2..=3 => 2,
+                4..=7 => 4,
+                8..=15 => 8,
+                _ => 16,
             },
         }
     });

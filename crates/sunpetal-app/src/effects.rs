@@ -45,6 +45,8 @@ pub struct Effects {
     pub smooth_strength: f32,
     /// Polygon-edge anti-aliasing in the 3D renderer: 0 off, 2 or 4 (samples per side).
     pub msaa: u8,
+    /// Anisotropic texture filtering on the GPU backend (У6.8): 0 off, 2, 4, 8 or 16.
+    pub anisotropy: u8,
 }
 
 impl Default for Effects {
@@ -69,6 +71,7 @@ impl Default for Effects {
             smooth_2d: "off".into(),
             smooth_strength: 1.0,
             msaa: 0,
+            anisotropy: 0,
         }
     }
 }
@@ -105,6 +108,7 @@ impl Effects {
             shadow_radius: self.shadow_radius,
             filter: sunpetal_runtime::nds::TexFilter::parse(&self.texture_filter),
             msaa: self.msaa,
+            anisotropy: self.anisotropy,
         }
     }
 
@@ -159,6 +163,13 @@ impl Effects {
             0..=1 => 0,
             2..=3 => 2,
             _ => 4,
+        };
+        self.anisotropy = match self.anisotropy {
+            0..=1 => 0,
+            2..=3 => 2,
+            4..=7 => 4,
+            8..=15 => 8,
+            _ => 16,
         };
         self.bloom = if self.bloom.is_finite() { self.bloom.clamp(0.0, 1.0) } else { 0.0 };
         if !PRESETS.contains(&self.preset.as_str()) {

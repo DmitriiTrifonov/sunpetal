@@ -43,9 +43,32 @@ pub(super) struct GxVertex {
     /// Texture coordinates, in texels.
     pub s: f32,
     pub t: f32,
+    /// View-space normal for per-pixel lighting on replaced geometry (У6.7).
+    pub nx: f32,
+    pub ny: f32,
+    pub nz: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Per-pixel lighting parameters for replaced PS2 geometry (`SUNPETAL_ULT_LIGHT`, У6.7).
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub(super) struct UltLight {
+    /// 0 = off, 1 = per-pixel toon (cel), 2 = per-pixel smooth Lambert.
+    pub mode: u8,
+    /// Unit direction towards the directional light in view space.
+    pub dir: [f32; 3],
+    /// Directional light colour (0..1).
+    pub col: [f32; 3],
+    /// Ambient colour (0..1).
+    pub ambient: [f32; 3],
+}
+
+/// Replaced geometry flags carried on `GxPoly::ult` (0 for native DS polygons).
+/// Bit 0 (У6.2): PS2 vertex colour range (0..255 where 128 = 1.0, allowing >1.0 overbright).
+pub(super) const ULT_POLY_VCOL: u8 = 1;
+/// Bit 1 (У6.7): per-pixel lighting/toon on replaced geometry (`SUNPETAL_ULT_LIGHT`).
+pub(super) const ULT_POLY_LIGHT: u8 = 2;
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub(super) struct GxPoly {
     /// Its vertices in the frame's list.
     pub first: u32,
@@ -58,6 +81,8 @@ pub(super) struct GxPoly {
     pub translucent: bool,
     /// Bottom y << 8 | top y.
     pub sortkey: u32,
+    /// Replacement geometry flags (`ULT_POLY_*`; 0 for DS polygons).
+    pub ult: u8,
 }
 
 pub(super) struct Job {
@@ -90,6 +115,8 @@ pub(super) struct Job {
     pub keys: HashMap<(u32, u32), TexKey>,
     /// The replacement images by key.
     pub pack: Arc<super::texpack::Pack>,
+    /// Per-pixel light/toon parameters for replaced geometry (`SUNPETAL_ULT_LIGHT`, У6.7).
+    pub ult_light: UltLight,
 }
 
 /// What a texture is, for the texture packs: hashes of its data (with its format, size and
@@ -442,7 +469,7 @@ fn raster(job: &Job, verts: &[GxVertex], s: usize, ya: usize, yb: usize) -> Targ
         let write_trans_depth = attr & 0x800 != 0;
         let wire = polyalpha == 0;
         // fill one pixel
-        let put = |t: &mut Target, x: usize, y: usize, depth: f32, vr: f32, vg: f32, vb: f32, s: f32, tt: f32| {
+        let put = |t: &mut Target, x: usize, y: usize, depth: f32, mut vr: f32, mut vg: f32, mut vb: f32, s: f32, tt: f32, vnx: f32, vny: f32, vnz: f32| {
             let i = (y - ya) * w + x;
             let d = t.depth[i];
             let tol = 0x200 as f32 / 16_777_215.0;
@@ -463,7 +490,32 @@ fn raster(job: &Job, verts: &[GxVertex], s: usize, ya: usize, yb: usize) -> Targ
                     return;
                 }
             }
-            let to6 = |c: f32| -> u32 { (c * 63.0 / 31.0).round().clamp(0.0, 63.0) as u32 };
+            if p.ult & ULT_POLY_LIGHT != 0 && job.ult_light.mode != 0 {
+                let ul = &job.ult_light;
+                let len2 = vnx * vnx + vny * vny + vnz * vnz;
+                let inv_len = if len2 > 1e-8 { 1.0 / len2.sqrt() } else { 0.0 };
+                let dot = (vnx * ul.dir[0] + vny * ul.dir[1] + vnz * ul.dir[2]) * inv_len;
+                let ndotl = dot.clamp(0.0, 1.0);
+                let shade = if ul.mode == 1 {
+                    if ndotl >= 0.65 {
+                        1.0
+                    } else if ndotl >= 0.25 {
+                        0.68
+                    } else {
+                        0.35
+                    }
+                } else {
+                    ndotl
+                };
+                vr *= (ul.ambient[0] + ul.col[0] * shade).clamp(0.0, 2.0);
+                vg *= (ul.ambient[1] + ul.col[1] * shade).clamp(0.0, 2.0);
+                vb *= (ul.ambient[2] + ul.col[2] * shade).clamp(0.0, 2.0);
+            }
+            let ps2_vcol = p.ult & ULT_POLY_VCOL != 0;
+            let to6 = |c: f32| -> u32 {
+                let lim = if ps2_vcol { 127.0 } else { 63.0 };
+                (c * 63.0 / 31.0).round().clamp(0.0, lim) as u32
+            };
             let (mut r, mut g, mut b) = (to6(vr), to6(vg), to6(vb));
             let va = if wire { 31 } else { polyalpha };
             if mode == 2 {
@@ -479,7 +531,7 @@ fn raster(job: &Job, verts: &[GxVertex], s: usize, ya: usize, yb: usize) -> Targ
                     b = tb;
                 }
             }
-            let (mut or, mut og, mut ob, mut oa) = (r, g, b, va);
+            let (mut or, mut og, mut ob, mut oa) = (r.min(63), g.min(63), b.min(63), va);
             if textured {
                 let lin = job.extras.filter == super::TexFilter::Bilinear;
                 let (tr, tg, tb, ta) = match replacement {
@@ -502,15 +554,15 @@ fn raster(job: &Job, verts: &[GxVertex], s: usize, ya: usize, yb: usize) -> Targ
                         og = tg;
                         ob = tb;
                     } else {
-                        or = (tr * ta + r * (31 - ta)) / 31;
-                        og = (tg * ta + g * (31 - ta)) / 31;
-                        ob = (tb * ta + b * (31 - ta)) / 31;
+                        or = (tr * ta + or * (31 - ta)) / 31;
+                        og = (tg * ta + og * (31 - ta)) / 31;
+                        ob = (tb * ta + ob * (31 - ta)) / 31;
                     }
                     oa = va;
                 } else {
-                    or = ((tr + 1) * (r + 1) - 1) / 64;
-                    og = ((tg + 1) * (g + 1) - 1) / 64;
-                    ob = ((tb + 1) * (b + 1) - 1) / 64;
+                    or = (((tr + 1) * (r + 1) - 1) / 64).min(63);
+                    og = (((tg + 1) * (g + 1) - 1) / 64).min(63);
+                    ob = (((tb + 1) * (b + 1) - 1) / 64).min(63);
                     oa = ((ta + 1) * (va + 1) - 1) / 32;
                 }
             }
@@ -583,7 +635,7 @@ fn raster(job: &Job, verts: &[GxVertex], s: usize, ya: usize, yb: usize) -> Targ
                     }
                     let d = depth_of(a) + (depth_of(b) - depth_of(a)) * f;
                     let l = |p: f32, q: f32| p + (q - p) * f;
-                    put(&mut t, x as usize, y as usize, d, l(a.r, b.r), l(a.g, b.g), l(a.b, b.b), l(a.s, b.s), l(a.t, b.t));
+                    put(&mut t, x as usize, y as usize, d, l(a.r, b.r), l(a.g, b.g), l(a.b, b.b), l(a.s, b.s), l(a.t, b.t), l(a.nx, b.nx), l(a.ny, b.ny), l(a.nz, b.nz));
                 }
             }
             continue;
@@ -637,7 +689,20 @@ fn raster(job: &Job, verts: &[GxVertex], s: usize, ya: usize, yb: usize) -> Targ
                     let den = p0 + p1 + p2;
                     let (q0, q1, q2) = (p0 / den, p1 / den, p2 / den);
                     let at = |fa: f32, fb: f32, fc: f32| q0 * fa + q1 * fb + q2 * fc;
-                    put(&mut t, x, y, depth, at(a.r, b.r, c.r), at(a.g, b.g, c.g), at(a.b, b.b, c.b), at(a.s, b.s, c.s), at(a.t, b.t, c.t));
+                    put(
+                        &mut t,
+                        x,
+                        y,
+                        depth,
+                        at(a.r, b.r, c.r),
+                        at(a.g, b.g, c.g),
+                        at(a.b, b.b, c.b),
+                        at(a.s, b.s, c.s),
+                        at(a.t, b.t, c.t),
+                        at(a.nx, b.nx, c.nx),
+                        at(a.ny, b.ny, c.ny),
+                        at(a.nz, b.nz, c.nz),
+                    );
                 }
             }
         }
@@ -1033,6 +1098,7 @@ pub(crate) mod tests {
             texpal: vec![0; 0x18000],
             keys: HashMap::new(),
             pack: Arc::new(crate::nds::texpack::Pack::empty()),
+            ult_light: UltLight::default(),
         }
     }
 
@@ -1072,7 +1138,7 @@ pub(crate) mod tests {
         let mut j = empty_job();
         j.clear_color = 0; // no clear plane: nothing under the triangle
         j.verts = vec![v(0.0, 0.0), v(8.6, 0.0), v(0.0, 8.6)];
-        j.polys = vec![GxPoly { first: 0, n: 3, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n: 3, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
         let alpha = |p: u32| p >> 18 & 31;
         // off: the pixel (5, 3) spans x + y = 8..10 over the line at 8.6; its centre (9) is outside
         let (plain, _) = render(&j, 1);

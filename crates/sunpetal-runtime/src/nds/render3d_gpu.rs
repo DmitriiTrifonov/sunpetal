@@ -610,6 +610,7 @@ pub(super) fn stage4_job(job: &Job) -> Job {
         texpal: job.texpal.clone(),
         keys: job.keys.clone(),
         pack: job.pack.clone(),
+        ult_light: job.ult_light,
     }
 }
 
@@ -713,6 +714,9 @@ fn build(job: &Job, s: usize, regions: &HashMap<(u32, u32), TexInfo>) -> Built {
                 push(t, v.b);
                 push(t, v.s);
                 push(t, v.t);
+                push(t, v.nx);
+                push(t, v.ny);
+                push(t, v.nz);
             };
             push(tris, pa.0);
             push(tris, pa.1);
@@ -735,7 +739,8 @@ fn build(job: &Job, s: usize, regions: &HashMap<(u32, u32), TexInfo>) -> Built {
             }
             push(tris, ti.ow);
             push(tris, ti.oh);
-            tris.extend_from_slice(&ti.flags.to_le_bytes());
+            let tflags = ti.flags | (((p.ult & render3d::ULT_POLY_VCOL) != 0) as u32) << 5 | (((p.ult & render3d::ULT_POLY_LIGHT) != 0) as u32) << 6;
+            tris.extend_from_slice(&tflags.to_le_bytes());
             // the polygon's bits: fog (bit 15), alpha (16-20), ID (24-29), the equal-depth test
             // (bit 14) and whether a translucent polygon writes the depth (bit 11)
             tris.extend_from_slice(&((p.attr & 0x8000 != 0) as u32).to_le_bytes());
@@ -1024,6 +1029,19 @@ fn submit(job: &Job, scale: usize, maps: bool, k: usize) -> Result<Pending, Stri
     }
     for f in job.fog_table {
         uni.extend_from_slice(&(f as u32).to_le_bytes());
+    }
+    // per-pixel lighting (У6.7) and GPU anisotropy (У6.8): 64 bytes, 16-byte aligned
+    let ul = job.ult_light;
+    let aniso = if job.extras.anisotropy > 1 {
+        job.extras.anisotropy.min(16) as u32
+    } else {
+        std::env::var("SUNPETAL_GPU_ANISO").ok().and_then(|v| v.parse::<u32>().ok()).filter(|&n| n >= 2).map(|n| n.min(16)).unwrap_or(0)
+    };
+    for u in [ul.mode as u32, aniso, 0u32, 0u32] {
+        uni.extend_from_slice(&u.to_le_bytes());
+    }
+    for f in [ul.dir[0], ul.dir[1], ul.dir[2], 0.0, ul.col[0], ul.col[1], ul.col[2], 0.0, ul.ambient[0], ul.ambient[1], ul.ambient[2], 0.0] {
+        uni.extend_from_slice(&f.to_le_bytes());
     }
     let ub = frame_buffer(c, "3d uniforms", &uni, wgpu::BufferUsages::UNIFORM);
     // a full-screen triangle (big enough to cover the viewport) for the rear plane and the fog
@@ -2230,6 +2248,14 @@ struct Globals {
   toon: array<vec4u, 8>,
   // the fog table, four u8 densities per vec4
   fogt: array<vec4u, 8>,
+  // per-pixel lighting (У6.7) and GPU anisotropy (У6.8)
+  ult_light_mode: u32,
+  anisotropy: u32,
+  _pad_u6a: u32,
+  _pad_u6b: u32,
+  ult_light_dir: vec4f,
+  ult_light_col: vec4f,
+  ult_light_amb: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -2275,9 +2301,9 @@ struct Tri {
   area: f32,
   owns: u32,
   mode: u32,
-  iw0: f32, d0: f32, r0: f32, g0: f32, b0: f32, s0: f32, t0: f32,
-  iw1: f32, d1: f32, r1: f32, g1: f32, b1: f32, s1: f32, t1: f32,
-  iw2: f32, d2: f32, r2: f32, g2: f32, b2: f32, s2: f32, t2: f32,
+  iw0: f32, d0: f32, r0: f32, g0: f32, b0: f32, s0: f32, t0: f32, nx0: f32, ny0: f32, nz0: f32,
+  iw1: f32, d1: f32, r1: f32, g1: f32, b1: f32, s1: f32, t1: f32, nx1: f32, ny1: f32, nz1: f32,
+  iw2: f32, d2: f32, r2: f32, g2: f32, b2: f32, s2: f32, t2: f32, nx2: f32, ny2: f32, nz2: f32,
   // the picture's corner in the atlas and its size in texels (0: no texture)
   ux: u32, uy: u32, tw: u32, th: u32,
   // the original texture's size in texels, 0 for the DS's own texture (its coordinates already
@@ -2361,6 +2387,12 @@ fn edge(p: vec2f, q: vec2f, t: vec2f) -> f32 {
 fn to6(c: f32) -> u32 {
   let v = round(div(c * 63.0, 31.0));
   return u32(clamp(v, 0.0, 63.0));
+}
+
+// PS2 vertex colour (У6.2): 0..255 where 128 = 1.0 (31.0 -> 63), allowing >1.0 overbright up to 127
+fn to6_ps2(c: f32) -> u32 {
+  let v = round(div(c * 63.0, 31.0));
+  return u32(clamp(v, 0.0, 127.0));
 }
 
 // a correctly rounded f32 division: GPUs divide only within a few ulps, the software engine's
@@ -2452,6 +2484,73 @@ fn tex_bilinear(t: Tri, s: f32, tt: f32) -> vec4u {
   return vec4u(u32(min(floor(div(r, a) + 0.5), 63.0)), u32(min(floor(div(g, a) + 0.5), 63.0)), u32(min(floor(div(b, a) + 0.5), 63.0)), u32(min(floor(div(a, wa) + 0.5), 31.0)));
 }
 
+// perspective-correct texture coordinates at an arbitrary screen point `pt` (for analytical anisotropy, У6.8)
+fn uv_at(t: Tri, pt: vec2f) -> vec2f {
+  let a = vec2f(t.ax, t.ay);
+  let b = vec2f(t.bx, t.by);
+  let c = vec2f(t.cx, t.cy);
+  let l0 = div(edge(b, c, pt), t.area);
+  let l1 = div(edge(c, a, pt), t.area);
+  let l2 = div(edge(a, b, pt), t.area);
+  let p0 = l0 * t.iw0;
+  let p1 = l1 * t.iw1;
+  let p2 = l2 * t.iw2;
+  let den = (p0 + p1) + p2;
+  if (abs(den) < 1e-12) {
+    return vec2f(t.s0, t.t0);
+  }
+  let q0 = div(p0, den);
+  let q1 = div(p1, den);
+  let q2 = div(p2, den);
+  return vec2f(q0 * t.s0 + q1 * t.s1 + q2 * t.s2, q0 * t.t0 + q1 * t.t1 + q2 * t.t2);
+}
+
+// GPU-only anisotropic texture filter (У6.8): multi-tap alpha-weighted bilinear along the major
+// screen-space footprint axis, computed analytically so it works in uniform and non-uniform passes
+// (`fs`, `fs_trans`, `fs_tiled`). Disabled when `g.anisotropy <= 1u` (parity mode).
+fn tex_aniso(t: Tri, pt: vec2f, s_: f32, tt: f32) -> vec4u {
+  let uv0 = vec2f(s_, tt);
+  let duv_x = uv_at(t, pt + vec2f(1.0, 0.0)) - uv0;
+  let duv_y = uv_at(t, pt + vec2f(0.0, 1.0)) - uv0;
+  let scaled = (t.tflags & 16u) != 0u;
+  let sc = select(vec2f(1.0, 1.0), vec2f(div(f32(t.tw), t.ow), div(f32(t.th), t.oh)), scaled);
+  let tx = duv_x * sc;
+  let ty = duv_y * sc;
+  let lx = length(tx);
+  let ly = length(ty);
+  let max_l = max(lx, ly);
+  let min_l = min(lx, ly);
+  if (max_l <= 1.0) {
+    return tex_bilinear(t, s_, tt);
+  }
+  let major = select(duv_y, duv_x, lx >= ly);
+  let ratio = div(max_l, max(min_l, 1.0));
+  let taps = clamp(u32(ceil(ratio)), 2u, g.anisotropy);
+  var r = 0.0;
+  var gg = 0.0;
+  var b = 0.0;
+  var a = 0.0;
+  let nf = f32(taps);
+  for (var i = 0u; i < taps; i++) {
+    let f = (f32(i) + 0.5) / nf - 0.5;
+    let c = tex_bilinear(t, s_ + major.x * f, tt + major.y * f);
+    let w = f32(c.w);
+    r += f32(c.x) * w;
+    gg += f32(c.y) * w;
+    b += f32(c.z) * w;
+    a += w;
+  }
+  if (a <= 0.0) {
+    return vec4u(0u);
+  }
+  return vec4u(
+    u32(min(floor(div(r, a) + 0.5), 63.0)),
+    u32(min(floor(div(gg, a) + 0.5), 63.0)),
+    u32(min(floor(div(b, a) + 0.5), 63.0)),
+    u32(min(floor(div(a, nf) + 0.5), 31.0)),
+  );
+}
+
 // the tiled pass's version of `bary`: the weights and whether the pixel is inside, no discard. The drawing
 // passes keep `bary` as it was: rewriting it through this changed the compiled arithmetic (the parity tests
 // caught it)
@@ -2505,7 +2604,7 @@ fn depth_at(t: Tri, l: vec3f) -> f32 {
 
 // the shaded colour and alpha of a pixel: (r6, g6, b6, oa); a transparent texel is gone (alpha 0 comes
 // back), the alpha test may take more, and without blending a translucent result turns opaque
-fn shade_try(t: Tri, l: vec3f) -> vec4u {
+fn shade_try(t: Tri, l: vec3f, pt: vec2f) -> vec4u {
   // the colour, perspective-correct, exactly as the software engine weights it (the sums keep
   // the engine's order of operations)
   let p0 = l.x * t.iw0;
@@ -2515,16 +2614,42 @@ fn shade_try(t: Tri, l: vec3f) -> vec4u {
   let q0 = div(p0, den);
   let q1 = div(p1, den);
   let q2 = div(p2, den);
-  let vr = (fma(q0, t.r0, zero()) + fma(q1, t.r1, zero())) + fma(q2, t.r2, zero());
-  let vg = (fma(q0, t.g0, zero()) + fma(q1, t.g1, zero())) + fma(q2, t.g2, zero());
-  let vb = (fma(q0, t.b0, zero()) + fma(q1, t.b1, zero())) + fma(q2, t.b2, zero());
+  var vr = (fma(q0, t.r0, zero()) + fma(q1, t.r1, zero())) + fma(q2, t.r2, zero());
+  var vg = (fma(q0, t.g0, zero()) + fma(q1, t.g1, zero())) + fma(q2, t.g2, zero());
+  var vb = (fma(q0, t.b0, zero()) + fma(q1, t.b1, zero())) + fma(q2, t.b2, zero());
+  if ((t.tflags & 64u) != 0u && g.ult_light_mode != 0u) {
+    let vnx = (fma(q0, t.nx0, zero()) + fma(q1, t.nx1, zero())) + fma(q2, t.nx2, zero());
+    let vny = (fma(q0, t.ny0, zero()) + fma(q1, t.ny1, zero())) + fma(q2, t.ny2, zero());
+    let vnz = (fma(q0, t.nz0, zero()) + fma(q1, t.nz1, zero())) + fma(q2, t.nz2, zero());
+    let len2 = (fma(vnx, vnx, zero()) + fma(vny, vny, zero())) + fma(vnz, vnz, zero());
+    var inv_len = 0.0;
+    if (len2 > 1e-8) {
+      inv_len = div(1.0, sqrt(len2));
+    }
+    let dot_v = ((fma(vnx, g.ult_light_dir.x, zero()) + fma(vny, g.ult_light_dir.y, zero())) + fma(vnz, g.ult_light_dir.z, zero())) * inv_len;
+    let ndotl = clamp(dot_v, 0.0, 1.0);
+    var sh = ndotl;
+    if (g.ult_light_mode == 1u) {
+      if (ndotl >= 0.65) {
+        sh = 1.0;
+      } else if (ndotl >= 0.25) {
+        sh = 0.68;
+      } else {
+        sh = 0.35;
+      }
+    }
+    vr = vr * clamp(g.ult_light_amb.x + g.ult_light_col.x * sh, 0.0, 2.0);
+    vg = vg * clamp(g.ult_light_amb.y + g.ult_light_col.y * sh, 0.0, 2.0);
+    vb = vb * clamp(g.ult_light_amb.z + g.ult_light_col.z * sh, 0.0, 2.0);
+  }
   // the texture coordinates, the same weights (the software engine interpolates them like the
   // colour)
   let s_ = (fma(q0, t.s0, zero()) + fma(q1, t.s1, zero())) + fma(q2, t.s2, zero());
   let tt = (fma(q0, t.t0, zero()) + fma(q1, t.t1, zero())) + fma(q2, t.t2, zero());
-  var r6 = to6(vr);
-  var g6 = to6(vg);
-  var b6 = to6(vb);
+  let ps2_vcol = (t.tflags & 32u) != 0u;
+  var r6 = select(to6(vr), to6_ps2(vr), ps2_vcol);
+  var g6 = select(to6(vg), to6_ps2(vg), ps2_vcol);
+  var b6 = select(to6(vb), to6_ps2(vb), ps2_vcol);
   var toon = vec3u(0u);
   if (t.mode == 2u) {
     // toon (and highlight): the vertex colour's red picks the table's colour
@@ -2546,13 +2671,21 @@ fn shade_try(t: Tri, l: vec3f) -> vec4u {
   }
   var oa: u32 = t.polyalpha;
   if (t.tw != 0u) {
-    let c = select(tex_nearest(t, s_, tt), tex_bilinear(t, s_, tt), g.bilinear != 0u);
+    var c: vec4u;
+    if (g.anisotropy > 1u) {
+      c = tex_aniso(t, pt, s_, tt);
+    } else {
+      c = select(tex_nearest(t, s_, tt), tex_bilinear(t, s_, tt), g.bilinear != 0u);
+    }
     let tr6 = c.x;
     let tg6 = c.y;
     let tb6 = c.z;
     let ta5 = c.w;
     if (t.mode == 1u) {
       // decal: the texture over the vertex colour by its alpha (the polygon's own alpha stays)
+      r6 = min(r6, 63u);
+      g6 = min(g6, 63u);
+      b6 = min(b6, 63u);
       if (ta5 == 0u) {
         // the vertex colour
       } else if (ta5 == 31u) {
@@ -2565,12 +2698,16 @@ fn shade_try(t: Tri, l: vec3f) -> vec4u {
         b6 = (tb6 * ta5 + b6 * (31u - ta5)) / 31u;
       }
     } else {
-      // modulate (and the toon): the colours and the alpha multiply
-      r6 = ((tr6 + 1u) * (r6 + 1u) - 1u) / 64u;
-      g6 = ((tg6 + 1u) * (g6 + 1u) - 1u) / 64u;
-      b6 = ((tb6 + 1u) * (b6 + 1u) - 1u) / 64u;
+      // modulate (and the toon): the colours and the alpha multiply (clamped to 63 for PS2 overbright)
+      r6 = min(((tr6 + 1u) * (r6 + 1u) - 1u) / 64u, 63u);
+      g6 = min(((tg6 + 1u) * (g6 + 1u) - 1u) / 64u, 63u);
+      b6 = min(((tb6 + 1u) * (b6 + 1u) - 1u) / 64u, 63u);
       oa = ((ta5 + 1u) * (t.polyalpha + 1u) - 1u) / 32u;
     }
+  } else {
+    r6 = min(r6, 63u);
+    g6 = min(g6, 63u);
+    b6 = min(b6, 63u);
   }
   if (t.mode == 2u && g.highlight != 0u) {
     // the table's colour over the textured picture
@@ -2590,8 +2727,8 @@ fn shade_try(t: Tri, l: vec3f) -> vec4u {
 }
 
 // the same, the pixel discarded where it is gone
-fn shade(t: Tri, l: vec3f) -> vec4u {
-  let c = shade_try(t, l);
+fn shade(t: Tri, l: vec3f, pt: vec2f) -> vec4u {
+  let c = shade_try(t, l, pt);
   if (c.w == 0u) {
     discard;
   }
@@ -2606,7 +2743,7 @@ fn fs(in: VOut) -> FOut {
   let pt = vec2f(floor(in.clip.x) + 0.5, floor(in.clip.y) + 0.5);
   let l = bary(t, pt);
   let depth = depth_at(t, l);
-  let c = shade(t, l);
+  let c = shade(t, l, pt);
   var o: FOut;
   o.word = vec4u(c.x | c.y << 6u | c.z << 12u | 31u << 18u, 0u, 0u, 0u);
   o.fog = vec4u(t.fog, 0u, 0u, 0u);
@@ -2650,7 +2787,7 @@ fn fs_trans(in: VOut) -> FTrans {
       discard;
     }
   }
-  let c = shade(t, l);
+  let c = shade(t, l, pt);
   let oa = c.w;
   if (oa == 31u) {
     // an opaque result (blending off): overwrite, write the depth
@@ -2757,7 +2894,7 @@ fn fs_tiled(in: VFull) -> FTrans {
           continue;
         }
       }
-      let c = shade_try(t, b.l);
+      let c = shade_try(t, b.l, pt);
       let oa = c.w;
       if (oa == 0u) {
         continue;
@@ -3308,24 +3445,25 @@ mod tests {
             texpal: vec![0; 0x18000],
             keys: HashMap::new(),
             pack: Arc::new(super::super::texpack::Pack::empty()),
+            ult_light: Default::default(),
         }
     }
 
     fn vert(sx: f32, sy: f32, z: i32, w: i32, r: f32, g: f32, b: f32) -> GxVertex {
-        GxVertex { x: 0, y: 0, z, w, sx, sy, ix: sx as i16, iy: sy as i16, r, g, b, s: 0.0, t: 0.0 }
+        GxVertex { x: 0, y: 0, z, w, sx, sy, ix: sx as i16, iy: sy as i16, r, g, b, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 }
     }
 
     /// A one-polygon job; `attr` carries alpha 31 (opaque) unless it says otherwise.
     fn job_with(verts: Vec<GxVertex>, n: u32, attr: u32) -> Job {
         let mut j = empty_job();
         j.verts = verts;
-        j.polys = vec![GxPoly { first: 0, n, attr, tex: 0, pal: 0, translucent: false, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n, attr, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
         j
     }
 
     /// A vertex over the screen with texture coordinates; colour white.
     fn texvert(sx: f32, sy: f32, s: f32, t: f32) -> GxVertex {
-        GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx, sy, ix: sx as i16, iy: sy as i16, r: 31.0, g: 31.0, b: 31.0, s, t }
+        GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx, sy, ix: sx as i16, iy: sy as i16, r: 31.0, g: 31.0, b: 31.0, s, t, nx: 0.0, ny: 0.0, nz: 0.0 }
     }
 
     /// A texture's TEXIMAGE_PARAM word: format, size (8 << n), base slot, flags.
@@ -3338,7 +3476,7 @@ mod tests {
         let mut j = empty_job();
         j.disp3dcnt |= 1;
         j.verts = vec![texvert(0.0, 0.0, st[0].0, st[0].1), texvert(255.0, 0.0, st[1].0, st[1].1), texvert(255.0, 191.0, st[2].0, st[2].1), texvert(0.0, 191.0, st[3].0, st[3].1)];
-        j.polys = vec![GxPoly { first: 0, n: 4, attr, tex, pal, translucent: false, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr, tex, pal, translucent: false, sortkey: 0, ult: 0 }];
         j
     }
 
@@ -3430,8 +3568,8 @@ mod tests {
             vert(50.0, 120.0, 0x1000, 0x1000, 0.0, 31.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
         ];
         both(&j, 1);
     }
@@ -3663,8 +3801,8 @@ mod tests {
             texvert(150.0, 100.0, 0.0, 8.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 31 << 16, tex: tword(4, 0, 0, 0), pal: 0, translucent: false, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 31 << 16, tex: tword(4, 0, 0, 0), pal: 0, translucent: false, sortkey: 0, ult: 0 },
         ];
         // a green 256-colour texture, index 0
         j.texpal[0..2].copy_from_slice(&0x03E0u16.to_le_bytes());
@@ -3764,7 +3902,7 @@ mod tests {
             vert(100.0, 100.0, 0, 0x1000, 31.0, 0.0, 0.0),
             vert(10.0, 100.0, 0, 0x1000, 31.0, 0.0, 0.0),
         ];
-        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
         both(&j, 1);
     }
 
@@ -3784,8 +3922,8 @@ mod tests {
             vert(50.0, 120.0, 0, 0x1000, 0.0, 0.0, 31.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 15 << 16, tex: 0, pal: 0, translucent: true, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 15 << 16, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
         ];
         both(&j, 1);
         both(&j, 2);
@@ -3809,8 +3947,8 @@ mod tests {
             vert(80.0, 160.0, 0, 0x1000, 0.0, 31.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 20 << 16 | 3 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 20 << 16 | 3 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 20 << 16 | 3 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 20 << 16 | 3 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
         ];
         both(&j, 1);
     }
@@ -3836,9 +3974,9 @@ mod tests {
             vert(20.0, 150.0, -0x1000, 0x1000, 0.0, 0.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 10 << 16 | 3 << 4, tex: 0, pal: 0, translucent: true, sortkey: 0 },
-            GxPoly { first: 8, n: 4, attr: 10 << 16 | 3 << 4 | 1 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 10 << 16 | 3 << 4, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
+            GxPoly { first: 8, n: 4, attr: 10 << 16 | 3 << 4 | 1 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
         ];
         both(&j, 1);
     }
@@ -3884,7 +4022,7 @@ mod tests {
             vert(150.0, 150.0, 0, 0x1000, 0.0, 31.0, 0.0),
             vert(10.0, 150.0, 0, 0x1000, 0.0, 31.0, 0.0),
         ];
-        j.polys = vec![GxPoly { first: 0, n: 4, attr: 15 << 16 | 0x800 | 0x8000, tex: 0, pal: 0, translucent: true, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 15 << 16 | 0x800 | 0x8000, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 }];
         both(&j, 1);
     }
 
@@ -3898,7 +4036,7 @@ mod tests {
             let z = 0x1000 + (i % 7) as i32 * 0x300;
             let c = |k: u32| ((i * k) % 32) as f32;
             j.verts.extend([vert(x, y, z, 0x1000, c(3), c(5), c(7)), vert(x + 3.0, y + 0.5, z, 0x1000, c(5), c(7), c(3)), vert(x + 1.0, y + 4.0, z, 0x1000, c(7), c(3), c(5))]);
-            j.polys.push(GxPoly { first: 3 * i, n: 3, attr: 31 << 16 | (i % 64) << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 });
+            j.polys.push(GxPoly { first: 3 * i, n: 3, attr: 31 << 16 | (i % 64) << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 });
         }
         both(&j, 1);
         both(&j, 2);
@@ -3927,9 +4065,9 @@ mod tests {
             vert(90.0, 180.0, 0, 0x1000, 0.0, 31.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 15 << 16 | 7 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0 },
-            GxPoly { first: 8, n: 4, attr: 20 << 16 | 9 << 24 | 0x800, tex: 0, pal: 0, translucent: true, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 15 << 16 | 7 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
+            GxPoly { first: 8, n: 4, attr: 20 << 16 | 9 << 24 | 0x800, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
         ];
         both_maps(&j, 1);
         both_maps(&j, 2);
@@ -3951,8 +4089,8 @@ mod tests {
             vert(100.0, 160.0, 0x1000, 0x1000, 0.0, 31.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 3, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 3, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
         ];
         both(&j, 1);
         both(&j, 2);
@@ -3975,8 +4113,8 @@ mod tests {
             vert(100.0, 150.0, 0x1000, 0x1000, 0.0, 0.0, 31.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
         ];
         both(&j, 1);
         both(&j, 2);
@@ -4003,8 +4141,8 @@ mod tests {
             ];
             let eq_bit = if eq { 0x4000 } else { 0 };
             j.polys = vec![
-                GxPoly { first: 0, n: 4, attr: 15 << 16 | 7 << 24 | 0x800, tex: 0, pal: 0, translucent: true, sortkey: 0 },
-                GxPoly { first: 4, n: 4, attr: 15 << 16 | 9 << 24 | eq_bit, tex: 0, pal: 0, translucent: true, sortkey: 0 },
+                GxPoly { first: 0, n: 4, attr: 15 << 16 | 7 << 24 | 0x800, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
+                GxPoly { first: 4, n: 4, attr: 15 << 16 | 9 << 24 | eq_bit, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
             ];
             both(&j, 1);
             both_maps(&j, 1);
@@ -4037,9 +4175,9 @@ mod tests {
             vert(70.0, 110.0, -0x0C00, 0x1000, 31.0, 0.0, 31.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 8, n: 4, attr: 15 << 16 | 9 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 8, n: 4, attr: 15 << 16 | 9 << 24, tex: 0, pal: 0, translucent: true, sortkey: 0, ult: 0 },
         ];
         // the reference draws lines: the near square's border against the farther square and the
         // squares' borders against the transparent clear — but not under the hiding panel
@@ -4069,8 +4207,8 @@ mod tests {
             vert(60.0, 100.0, -0x0800, 0x1000, 0.0, 31.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
         ];
         let (want, _, _) = super::super::render3d::render_maps(&j, 1);
         let shaded = want.iter().filter(|w| *w >> 28 & 15 != 0).count();
@@ -4092,7 +4230,7 @@ mod tests {
             vert(150.0, 150.0, 0x0800, 0x1000, 31.0, 0.0, 0.0),
             vert(20.0, 150.0, 0x0800, 0x1000, 31.0, 0.0, 0.0),
         ];
-        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
         let (want, _, _) = super::super::render3d::render_maps(&j, 1);
         // the edge colour (green: 63 in bits 6-11) appears along the border, the red stays inside
         assert!(want.iter().any(|w| *w & 0x3FFFF == 63 << 6), "the reference has no edge-marked pixels");
@@ -4115,7 +4253,7 @@ mod tests {
             vert(299.0, 192.0, 0x7FF0, 0x8000, 31.0, 0.0, 0.0),
             vert(43.0, 192.0, 0x7FF0, 0x8000, 31.0, 0.0, 0.0),
         ];
-        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 }];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16 | 3 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
         let (want, _, _) = super::super::render3d::render_maps(&j, 1);
         for y in [0, 50, 191] {
             assert_eq!(want[y * 342 + 10], want[y * 342 + 43], "the left side was not filled from the far column");
@@ -4147,8 +4285,8 @@ mod tests {
             vert(43.0, 192.0, 0x7FF0, 0x8000, 31.0, 0.0, 0.0),
         ];
         j.polys = vec![
-            GxPoly { first: 0, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
-            GxPoly { first: 4, n: 4, attr: 31 << 16 | 7 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0 },
+            GxPoly { first: 0, n: 4, attr: 31 << 16 | 5 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
+            GxPoly { first: 4, n: 4, attr: 31 << 16 | 7 << 24, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 },
         ];
         let (want, _, _) = super::super::render3d::render_maps(&j, 1);
         for y in [0, 40, 79] {
@@ -4262,6 +4400,101 @@ mod tests {
                 both(&job, d.scale);
                 println!("{} msaa {msaa}: identical", f.display());
             }
+        }
+    }
+
+    /// У6.2: PS2 vertex colour (0..255 where 128 = 1.0) preserves >1.0 overbright when modulating a
+    /// texture and matches the software engine word for word on both scales.
+    #[test]
+    fn ps2_vertex_colour_overbright_matches_software() {
+        let tex = tword(7, 0, 0, 0); // 8x8 direct-colour
+        let mut j = empty_job();
+        j.disp3dcnt = 1;
+        // Fill 8x8 direct-colour texture with mid-grey (~16/31 = 0x4210 | 0x8000) so overbright >1.0 visibly brightens it.
+        let grey = 0x8000u16 | 16 | (16 << 5) | (16 << 10);
+        for i in 0..64 {
+            j.tex[i * 2..i * 2 + 2].copy_from_slice(&grey.to_le_bytes());
+        }
+        // Horizontal gradient: left = PS2 64 (0.5x), right = PS2 255 (~1.99x overbright)
+        let lo = 64.0 * 31.0 / 128.0;
+        let hi = 255.0 * 31.0 / 128.0;
+        j.verts = vec![
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 10.0, sy: 10.0, ix: 10, iy: 10, r: lo, g: lo, b: lo, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 246.0, sy: 10.0, ix: 246, iy: 10, r: hi, g: hi, b: hi, s: 8.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 246.0, sy: 180.0, ix: 246, iy: 180, r: hi, g: hi, b: hi, s: 8.0, t: 8.0, nx: 0.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 10.0, sy: 180.0, ix: 10, iy: 180, r: lo, g: lo, b: lo, s: 0.0, t: 8.0, nx: 0.0, ny: 0.0, nz: 0.0 },
+        ];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16, tex, pal: 0, translucent: false, sortkey: 0, ult: render3d::ULT_POLY_VCOL }];
+        both(&j, 1);
+        both(&j, 2);
+        let (px_ps2, _) = render3d::render(&j, 1);
+        j.polys[0].ult = 0; // native DS clamps vertex colour at 1.0
+        both(&j, 1);
+        let (px_ds, _) = render3d::render(&j, 1);
+        let right_ps2 = px_ps2[96 * 256 + 230] & 63;
+        let right_ds = px_ds[96 * 256 + 230] & 63;
+        assert!(right_ps2 > right_ds + 15, "PS2 overbright ({right_ps2}) must exceed DS clamped ({right_ds})");
+    }
+
+    /// У6.7: per-pixel toon and smooth Lambert lighting on replaced geometry (`SUNPETAL_ULT_LIGHT`)
+    /// match the software engine word for word on both modes and scales.
+    #[test]
+    fn per_pixel_light_and_toon_match_software() {
+        let mut j = empty_job();
+        j.verts = vec![
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 16.0, sy: 16.0, ix: 16, iy: 16, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 1.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 240.0, sy: 16.0, ix: 240, iy: 16, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 1.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 240.0, sy: 176.0, ix: 240, iy: 176, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 1.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 16.0, sy: 176.0, ix: 16, iy: 176, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 1.0 },
+        ];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: render3d::ULT_POLY_VCOL | render3d::ULT_POLY_LIGHT }];
+        j.ult_light = render3d::UltLight { mode: 1, dir: [0.0, 0.0, 1.0], col: [0.65, 0.65, 0.65], ambient: [0.35, 0.35, 0.35] };
+        both(&j, 1);
+        both(&j, 2);
+        let (px_toon, _) = render3d::render(&j, 1);
+        let levels: std::collections::BTreeSet<u32> = (20..236).map(|x| px_toon[96 * 256 + x] & 63).collect();
+        assert_eq!(levels.len(), 3, "toon mode must quantize normal sweep into 3 cel bands, got {levels:?}");
+
+        j.ult_light.mode = 2; // smooth Lambert
+        both(&j, 1);
+        both(&j, 2);
+        let (px_smooth, _) = render3d::render(&j, 1);
+        let smooth_levels: std::collections::BTreeSet<u32> = (20..236).map(|x| px_smooth[96 * 256 + x] & 63).collect();
+        assert!(smooth_levels.len() > 15, "smooth mode must produce a continuous gradient, got {} levels", smooth_levels.len());
+    }
+
+    /// У6.8: GPU anisotropy off (0) preserves bit-exact parity with software; enabled (4x/8x/16x)
+    /// filters grazing-angle checkerboards cleanly without errors.
+    #[test]
+    fn gpu_anisotropy_off_keeps_parity_and_on_filters_grazing_angle() {
+        let tex = tword(7, 0, 0, 0x30000); // 8x8 direct-colour, repeat S+T
+        let mut j = empty_job();
+        j.disp3dcnt = 1;
+        // High-frequency 1-texel checkerboard: black and white
+        for y in 0..8 {
+            for x in 0..8 {
+                let c: u16 = if (x ^ y) & 1 == 0 { 0xFFFF } else { 0x8000 };
+                let i = (y * 8 + x) * 2;
+                j.tex[i..i + 2].copy_from_slice(&c.to_le_bytes());
+            }
+        }
+        // Grazing-angle quad: 8 texels per pixel along X, 0.25 texels per pixel along Y
+        j.verts = vec![texvert(16.0, 16.0, 0.0, 0.0), texvert(240.0, 16.0, 1792.0, 0.0), texvert(240.0, 176.0, 1792.0, 40.0), texvert(16.0, 176.0, 0.0, 40.0)];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16, tex, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
+        // Anisotropy off -> exact software parity
+        j.extras.anisotropy = 0;
+        both(&j, 1);
+        // Anisotropy on -> GPU-only enhancement, averages grazing checkerboard toward mid-grey
+        let Some((px_off, _)) = render(&j, 1).ok() else { return };
+        let mid_count = |px: &[u32]| -> usize { (24..168).flat_map(|y| (24..232).map(move |x| px[y * 256 + x] & 63)).filter(|&r| (16..=48).contains(&r)).count() };
+        let mid_off = mid_count(&px_off);
+        for aniso in [4u8, 8, 16] {
+            j.extras.anisotropy = aniso;
+            let t0 = std::time::Instant::now();
+            let (px_on, _) = render(&j, 1).unwrap();
+            let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            let mid_on = mid_count(&px_on);
+            assert!(mid_on > mid_off, "anisotropy {aniso}x should filter grazing checkerboard ({mid_on} mid-grey px vs {mid_off} off; {dt_ms:.2} ms)");
         }
     }
 }

@@ -226,10 +226,13 @@ impl<'a> In<'a> {
             b: self.f32()?,
             s: self.f32()?,
             t: self.f32()?,
+            nx: 0.0,
+            ny: 0.0,
+            nz: 0.0,
         })
     }
     fn poly(&mut self) -> Result<GxPoly, String> {
-        Ok(GxPoly { first: self.u32()?, n: self.u32()?, attr: self.u32()?, tex: self.u32()?, pal: self.u32()?, translucent: self.u8()? != 0, sortkey: self.u32()? })
+        Ok(GxPoly { first: self.u32()?, n: self.u32()?, attr: self.u32()?, tex: self.u32()?, pal: self.u32()?, translucent: self.u8()? != 0, sortkey: self.u32()?, ult: 0 })
     }
     fn extras(&mut self) -> Result<Extras, String> {
         Ok(Extras {
@@ -239,6 +242,7 @@ impl<'a> In<'a> {
             shadow_radius: self.f32()?,
             filter: if self.u8()? != 0 { TexFilter::Bilinear } else { TexFilter::Nearest },
             msaa: self.u8()?,
+            anisotropy: 0,
         })
     }
 }
@@ -314,6 +318,7 @@ pub(super) fn read(path: &Path) -> Result<Loaded, String> {
         texpal,
         keys,
         pack: Arc::new(Pack::empty()),
+        ult_light: Default::default(),
     };
     Ok(Loaded { job, scale, vblank, px, notes })
 }
@@ -325,11 +330,11 @@ mod tests {
     /// A small job that draws one triangle: enough to prove the roundtrip.
     fn triangle_job() -> Job {
         let verts = vec![
-            GxVertex { x: 0, y: 0, z: 0, w: 4096, sx: 10.0, sy: 10.0, ix: 10, iy: 10, r: 31.0, g: 0.0, b: 0.0, s: 0.0, t: 0.0 },
-            GxVertex { x: 4096, y: 0, z: 0, w: 4096, sx: 200.0, sy: 20.0, ix: 200, iy: 20, r: 0.0, g: 31.0, b: 0.0, s: 0.0, t: 0.0 },
-            GxVertex { x: 4096, y: 4096, z: 4096, w: 4096, sx: 100.0, sy: 180.0, ix: 100, iy: 180, r: 0.0, g: 0.0, b: 31.0, s: 0.0, t: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 4096, sx: 10.0, sy: 10.0, ix: 10, iy: 10, r: 31.0, g: 0.0, b: 0.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 4096, y: 0, z: 0, w: 4096, sx: 200.0, sy: 20.0, ix: 200, iy: 20, r: 0.0, g: 31.0, b: 0.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 4096, y: 4096, z: 4096, w: 4096, sx: 100.0, sy: 180.0, ix: 100, iy: 180, r: 0.0, g: 0.0, b: 31.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 },
         ];
-        let polys = vec![GxPoly { first: 0, n: 3, attr: 0x28, tex: 0, pal: 0, translucent: false, sortkey: 0 }];
+        let polys = vec![GxPoly { first: 0, n: 3, attr: 0x28, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 }];
         Job {
             verts,
             polys,
@@ -350,6 +355,7 @@ mod tests {
             texpal: vec![0; 0x10000],
             keys: HashMap::new(),
             pack: Arc::new(Pack::empty()),
+            ult_light: Default::default(),
         }
     }
 

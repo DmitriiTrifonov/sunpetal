@@ -62,6 +62,7 @@ fn main() -> ExitCode {
             "--outline-width" => extras.outline_width = v.parse().unwrap_or(0.5),
             "--shadow" => extras.shadow = v.parse().unwrap_or(0.0),
             "--msaa" => extras.msaa = v.parse().unwrap_or(0),
+            "--anisotropy" => extras.anisotropy = v.parse().unwrap_or(0),
             "--texture-filter" => extras.filter = nds::TexFilter::parse(&v),
             "--shadow-radius" => extras.shadow_radius = v.parse().unwrap_or(2.0),
             "--pipeline" => pipeline = true,

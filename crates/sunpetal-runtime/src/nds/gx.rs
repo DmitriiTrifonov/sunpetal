@@ -113,6 +113,8 @@ struct V {
     p: [i32; 4],
     c: [i32; 3],
     t: [i32; 2],
+    /// View-space normal in 4.12 fixed-point (`-4096..4096`) for per-pixel lighting (У6.7).
+    n: [i32; 3],
 }
 
 fn clip_point(inp: &V, out: &V, comp: usize, plane: i64) -> V {
@@ -135,6 +137,9 @@ fn clip_point(inp: &V, out: &V, comp: usize, plane: i64) -> V {
     }
     for i in 0..2 {
         m.t[i] = lerp(inp.t[i], out.t[i]);
+    }
+    for i in 0..3 {
+        m.n[i] = lerp(inp.n[i], out.n[i]);
     }
     m
 }
@@ -356,6 +361,7 @@ struct UltSeen {
     u: usize,
     mesh: u16,
     m: Mtx,
+    vec_mtx: Mtx,
     attr: u32,
     polys: usize,
     anim: Option<CharAnimState>,
@@ -367,6 +373,7 @@ struct UltSeen {
 struct UltAt {
     u: usize,
     m: Mtx,
+    vec_mtx: Mtx,
     attr: u32,
     anim: Option<CharAnimState>,
     ds_bones: Option<(Mtx, Mtx, [Mtx; 21])>,
@@ -551,7 +558,62 @@ fn ds_bones_relative(root_mv: &Mtx, stk: &[Mtx; 21]) -> [sunpetal_data::ps2::pos
     })
 }
 
-type UltVertex = ([f64; 3], [i32; 3], [i32; 2]);
+type UltVertex = ([f64; 3], [f32; 3], [u8; 3], [i32; 2]);
+
+/// Converts a PS2 vertex RGB triple (0..255, 128 = 1.0, >128 = overbright) to GX vertex colour
+/// fixed-point (4 bits fractional, divided by 16.0 in `submit_poly`).
+/// In exact mode (У6.2, default), preserves full 8-bit precision and >1.0 overbright (128 -> 31.0, 255 -> 61.75).
+/// In legacy mode (`SUNPETAL_ULT_VCOL=0`), quantizes to DS 5-bit 0..31 clamped at 1.0.
+fn ult_vcol_to_gx(c: [u8; 3], exact: bool) -> [i32; 3] {
+    if exact {
+        c.map(|ch| ((ch as i32) * 31 * 16 + 64) / 128)
+    } else {
+        c.map(|ch| {
+            let q = ((ch as i32 * 31 + 64) / 128).min(31);
+            q << 4 | if q != 0 { 0xF } else { 0 }
+        })
+    }
+}
+
+/// Rotates a direction/normal vector by the 3x3 upper-left of `[f64; 12]` and normalizes it.
+fn ult_dir(m: &[f64; 12], d: [f32; 3]) -> [f32; 3] {
+    let x = m[0] * d[0] as f64 + m[1] * d[1] as f64 + m[2] * d[2] as f64;
+    let y = m[3] * d[0] as f64 + m[4] * d[1] as f64 + m[5] * d[2] as f64;
+    let z = m[6] * d[0] as f64 + m[7] * d[1] as f64 + m[8] * d[2] as f64;
+    let len = (x * x + y * y + z * z).sqrt();
+    if len > 1e-9 {
+        [(x / len) as f32, (y / len) as f32, (z / len) as f32]
+    } else {
+        [0.0, 0.0, 1.0]
+    }
+}
+
+/// Transforms a model-space unit normal into view space via the DS `mtx_vec` (column-major 20.12)
+/// and encodes it as 4.12 fixed-point `[-4096..4096]` for `V::n` (У6.7).
+fn ult_normal_view(m: &Mtx, n: [f32; 3]) -> [i32; 3] {
+    let x = n[0] as f64 * m[0] as f64 + n[1] as f64 * m[4] as f64 + n[2] as f64 * m[8] as f64;
+    let y = n[0] as f64 * m[1] as f64 + n[1] as f64 * m[5] as f64 + n[2] as f64 * m[9] as f64;
+    let z = n[0] as f64 * m[2] as f64 + n[1] as f64 * m[6] as f64 + n[2] as f64 * m[10] as f64;
+    let len = (x * x + y * y + z * z).sqrt();
+    if len > 1e-9 {
+        [
+            (x / len * 4096.0).round().clamp(-4096.0, 4096.0) as i32,
+            (y / len * 4096.0).round().clamp(-4096.0, 4096.0) as i32,
+            (z / len * 4096.0).round().clamp(-4096.0, 4096.0) as i32,
+        ]
+    } else {
+        [0, 0, 4096]
+    }
+}
+
+/// Parses `SUNPETAL_ULT_LIGHT` (У6.7): 0 = off (default), 1 = per-pixel toon, 2 = per-pixel smooth.
+fn ult_light_mode_from_env() -> u8 {
+    match std::env::var("SUNPETAL_ULT_LIGHT").ok().as_deref().map(str::trim) {
+        Some("1" | "true" | "toon" | "cel") => 1,
+        Some("2" | "smooth" | "lambert") => 2,
+        _ => 0,
+    }
+}
 
 /// The bit of a polygon's PLTT_BASE that says its picture is a replacement model's (the rest numbers the picture).
 pub(super) const ULT_PAL: u32 = 0x8000_0000;
@@ -733,11 +795,14 @@ impl Ult {
         let vert = |i: u32| {
             let v = &m.verts[i as usize];
             let mut p = [v.pos[0] as f64, v.pos[1] as f64, v.pos[2] as f64];
+            let mut n = v.nrm;
             if let Some(w) = bones.get(v.bone as usize) {
                 p = ult_point(w, p);
+                n = ult_dir(w, n);
             }
             let p = ult_point(&place, p.map(|x| x * m.unit as f64));
-            (p, [0, 1, 2].map(|k| ((v.rgba[k] as i32 * 31 + 64) / 128).min(31)), v.uv)
+            let n = ult_dir(&place, n);
+            (p, n, [v.rgba[0], v.rgba[1], v.rgba[2]], v.uv)
         };
         // a material's picture: a TEXIMAGE_PARAM of a size that holds it (direct colour, repeated unless clamped)
         let code = |n: u16| (0..7u32).find(|c| 8u32 << c >= n as u32).unwrap_or(7);
@@ -764,16 +829,15 @@ impl Ult {
         for p in order {
             let (key, tex, pal) = mats[p.material as usize];
             let (w, h) = ((8u32 << ((tex >> 20) & 7)) as f32 * 16.0, (8u32 << ((tex >> 23) & 7)) as f32 * 16.0);
-            let texel = |(q, c, uv): ([f64; 3], [i32; 3], [f32; 2])| -> UltVertex {
-                (q, c, [(uv[0] * w).round().clamp(-32768.0, 32767.0) as i32, (uv[1] * h).round().clamp(-32768.0, 32767.0) as i32])
+            let texel = |(q, n, c, uv): ([f64; 3], [f32; 3], [u8; 3], [f32; 2])| -> UltVertex {
+                (q, n, c, [(uv[0] * w).round().clamp(-32768.0, 32767.0) as i32, (uv[1] * h).round().clamp(-32768.0, 32767.0) as i32])
             };
             let ix = &m.idx[p.first as usize..(p.first + p.count) as usize];
             // the bone of a triangle is its first vertex's; an event's bone keeps its triangles apart, in its own space
             let bone_of = |t: &[u32]| Some(m.verts[t[0] as usize].bone).filter(|b| moved.contains(b));
             let raw = |i: u32| -> UltVertex {
                 let v = &m.verts[i as usize];
-                let (_, c, uv) = vert(i);
-                texel(([v.pos[0] as f64, v.pos[1] as f64, v.pos[2] as f64], c, uv))
+                texel(([v.pos[0] as f64, v.pos[1] as f64, v.pos[2] as f64], v.nrm, [v.rgba[0], v.rgba[1], v.rgba[2]], v.uv))
             };
             // a see-through material's vertices carry its alpha (0x80 = 1.0 on the PS2); the picture's own
             // alpha comes through the texture
@@ -1111,6 +1175,12 @@ pub(super) struct Gx {
     char_head_rot: CharHeadRotMode,
     /// Re-anchor DS equipped items (`SETEQUIP`) to owner PS2 hand bone (`SUNPETAL_ULT_EQUIP`, default true, У5.11).
     ult_equip_on: bool,
+    /// Full PS2 vertex colour range with >0x80 overbright (`SUNPETAL_ULT_VCOL`, default true, У6.2).
+    ult_vcol_exact: bool,
+    /// Per-pixel lighting/toon mode for replaced geometry (`SUNPETAL_ULT_LIGHT`, default 0 = off, У6.7).
+    ult_light_mode: u8,
+    /// Flags written onto `GxPoly::ult` while submitting replacement polygons (`ult_apply`).
+    ult_poly_flags: u8,
     /// Per-character-instance animation trackers `(ult_idx, inst_idx)` for У5.7/У5.8.
     char_trackers: std::collections::HashMap<(usize, usize), CharAnimTracker>,
     /// Whether the replacements are drawn (the graphics level "ultimate"); off, the DS models stay.
@@ -1283,6 +1353,8 @@ impl Gx {
         g.char_blend = !matches!(std::env::var("SUNPETAL_ULT_ANIM_BLEND").as_deref(), Ok("0" | "false"));
         g.char_head_rot = CharHeadRotMode::from_env();
         g.ult_equip_on = !matches!(std::env::var("SUNPETAL_ULT_EQUIP").as_deref(), Ok("0" | "false"));
+        g.ult_vcol_exact = !matches!(std::env::var("SUNPETAL_ULT_VCOL").as_deref(), Ok("0" | "false" | "legacy"));
+        g.ult_light_mode = ult_light_mode_from_env();
         #[cfg(feature = "debug-tools")]
         {
             g.trace = Trace::from_env();
@@ -1311,6 +1383,9 @@ impl Gx {
             char_blend: true,
             char_head_rot: CharHeadRotMode::Auto,
             ult_equip_on: true,
+            ult_vcol_exact: true,
+            ult_light_mode: 0,
+            ult_poly_flags: 0,
             char_trackers: Default::default(),
             ult_on: true,
             files: Default::default(),
@@ -1466,7 +1541,8 @@ impl Gx {
                     snap.copy_from_slice(&self.stk_pos[..21]);
                     (self.mtx_proj, self.root_mv(), snap)
                 });
-                self.ult_seen.push(UltSeen { u, mesh, m, attr, polys: 0, anim, ds_bones, equip });
+                let vec_mtx = self.mtx_vec;
+                self.ult_seen.push(UltSeen { u, mesh, m, vec_mtx, attr, polys: 0, anim, ds_bones, equip });
                 self.ult_seen.len() - 1
             }
         }
@@ -1694,6 +1770,7 @@ impl Gx {
             pal: self.pltt_base,
             translucent: (alpha > 0 && alpha < 31) || fmt == 1 || fmt == 6,
             sortkey: 0,
+            ult: self.ult_poly_flags,
         };
         let (vx, vy) = (self.viewport[0] as i64, self.viewport[1] as i64);
         let vw0 = (self.viewport[2] as i64 - self.viewport[0] as i64 + 1) & 0x1FF;
@@ -1723,6 +1800,9 @@ impl Gx {
             g.b = x.c[2] as f32 / 16.0;
             g.s = x.t[0] as f32 / 16.0;
             g.t = x.t[1] as f32 / 16.0;
+            g.nx = x.n[0] as f32 / 4096.0;
+            g.ny = x.n[1] as f32 / 4096.0;
+            g.nz = x.n[2] as f32 / 4096.0;
             ytop = ytop.min(g.iy as i32);
             ybot = ybot.max(g.iy as i32);
             self.build.verts.push(g);
@@ -2016,7 +2096,7 @@ impl Nds {
             if g.ult[u].is_char || g.ult[u].is_item {
                 // characters and equipped items: every distinct instance seen in the frame is drawn
                 for c in g.ult_seen.iter().filter(|c| c.u == u) {
-                    g.ult_at_r.push(UltAt { u, m: c.m, attr: c.attr, anim: c.anim.clone(), ds_bones: c.ds_bones, equip: c.equip });
+                    g.ult_at_r.push(UltAt { u, m: c.m, vec_mtx: c.vec_mtx, attr: c.attr, anim: c.anim.clone(), ds_bones: c.ds_bones, equip: c.equip });
                 }
                 continue;
             }
@@ -2025,7 +2105,7 @@ impl Nds {
             // (a named anchor's matrix holds even when all its polygons were clipped away)
             let best = g.ult_seen.iter().filter(|c| c.u == u && anchor.map_or(c.polys > 0, |a| a == c.mesh)).max_by_key(|c| c.polys);
             if let Some(c) = best {
-                area_at.push(UltAt { u, m: c.m, attr: c.attr, anim: None, ds_bones: None, equip: None });
+                area_at.push(UltAt { u, m: c.m, vec_mtx: c.vec_mtx, attr: c.attr, anim: None, ds_bones: None, equip: None });
             }
         }
         let Gx { ult, ult_at_r, .. } = &mut *g;
@@ -2075,6 +2155,9 @@ impl Nds {
         let wide = g.wide;
         std::mem::swap(&mut g.render, &mut g.build);
         g.unbounded = true;
+        let vcol_exact = g.ult_vcol_exact;
+        let light_on = g.ult_light_mode != 0;
+        g.ult_poly_flags = (if vcol_exact { super::render3d::ULT_POLY_VCOL } else { 0 }) | (if light_on { super::render3d::ULT_POLY_LIGHT } else { 0 });
         let pack = self.texpack.pack.clone();
         let mut char_inst_counts: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
         struct DrawnChar {
@@ -2202,20 +2285,27 @@ impl Nds {
                 }
                 #[cfg(not(feature = "debug-tools"))]
                 let _ = (used_path, used_mot, ds_fr, ps2_fr, head_rot_ds, head_rot_applied);
+                let place = self.gx.ult[u].place;
+                let bone_rot: Vec<[f64; 12]> = mats.iter().map(|w| [w[0][0], w[0][1], w[0][2], w[1][0], w[1][1], w[1][2], w[2][0], w[2][1], w[2][2], 0.0, 0.0, 0.0]).collect();
                 let parts = std::mem::take(&mut self.gx.ult[u].parts);
                 for part in &parts {
                     self.gx.attr = self.gx.attr & !(0x1F << 16) | part.alpha << 16;
                     let has = part.key.is_some_and(|k| pack.get(&k).is_some());
                     (self.gx.tex_param, self.gx.pltt_base) = if has { (part.tex, part.pal) } else { (0, 0) };
                     for t in &part.char_tris {
-                        let v = t.map(|(bone, (q, c, uv))| {
-                            let cb = &clip_bones[(bone as usize).min(clip_bones.len().saturating_sub(1))];
+                        let v = t.map(|(bone, (q, nrm, c, uv))| {
+                            let bi = (bone as usize).min(clip_bones.len().saturating_sub(1));
+                            let cb = &clip_bones[bi];
                             let mut nv = V::default();
                             for i in 0..4 {
                                 nv.p[i] = (q[0] * cb[i] + q[1] * cb[4 + i] + q[2] * cb[8 + i] + cb[12 + i]).round() as i32;
                             }
-                            nv.c = c.map(|c| c << 4 | if c != 0 { 0xF } else { 0 });
+                            nv.c = ult_vcol_to_gx(c, vcol_exact);
                             nv.t = uv;
+                            if light_on {
+                                let nm = ult_dir(&place, ult_dir(&bone_rot[bi], nrm));
+                                nv.n = ult_normal_view(&inst.vec_mtx, nm);
+                            }
                             nv
                         });
                         self.gx_submit(&v, 3);
@@ -2265,7 +2355,7 @@ impl Nds {
                     let has = part.key.is_some_and(|k| pack.get(&k).is_some());
                     (self.gx.tex_param, self.gx.pltt_base) = if has { (part.tex, part.pal) } else { (0, 0) };
                     for t in &part.tris {
-                        let v = t.map(|(q, c, uv)| {
+                        let v = t.map(|(q, nrm, c, uv)| {
                             let mut nv = V::default();
                             if let Some(cb) = bone_cb {
                                 for i in 0..4 {
@@ -2276,8 +2366,11 @@ impl Nds {
                                     nv.p[i] = (q[0] * m[i] as f64 + q[1] * m[4 + i] as f64 + q[2] * m[8 + i] as f64 + m[12 + i] as f64).round() as i32;
                                 }
                             }
-                            nv.c = c.map(|c| c << 4 | if c != 0 { 0xF } else { 0 });
+                            nv.c = ult_vcol_to_gx(c, vcol_exact);
                             nv.t = uv;
+                            if light_on {
+                                nv.n = ult_normal_view(&inst.vec_mtx, nrm);
+                            }
                             nv
                         });
                         self.gx_submit(&v, 3);
@@ -2302,17 +2395,20 @@ impl Nds {
                 // an event's bone (or descendant of one): composed world matrix from all active poses (У5.14)
                 let moved = part.bone.and_then(|b| scene_world.as_ref().and_then(|(ws, place, unit)| ws.get(b as usize).map(|w| (*w, *place, *unit))));
                 for t in &part.tris {
-                    let v = t.map(|(q, c, uv)| {
-                        let q = match &moved {
-                            Some((w, place, unit)) => ult_point(place, ult_point(w, q).map(|x| x * unit)),
-                            None => q,
+                    let v = t.map(|(q, nrm, c, uv)| {
+                        let (q, nrm) = match &moved {
+                            Some((w, place, unit)) => (ult_point(place, ult_point(w, q).map(|x| x * unit)), ult_dir(place, ult_dir(w, nrm))),
+                            None => (q, nrm),
                         };
                         let mut nv = V::default();
                         for i in 0..4 {
                             nv.p[i] = (q[0] * m[i] as f64 + q[1] * m[4 + i] as f64 + q[2] * m[8 + i] as f64 + m[12 + i] as f64).round() as i32;
                         }
-                        nv.c = c.map(|c| c << 4 | if c != 0 { 0xF } else { 0 });
+                        nv.c = ult_vcol_to_gx(c, vcol_exact);
                         nv.t = uv;
+                        if light_on {
+                            nv.n = ult_normal_view(&inst.vec_mtx, nrm);
+                        }
                         nv
                     });
                     self.gx_submit(&v, 3);
@@ -2358,6 +2454,7 @@ impl Nds {
         }
         let g = &mut self.gx;
         g.unbounded = false;
+        g.ult_poly_flags = 0;
         std::mem::swap(&mut g.render, &mut g.build);
         (g.attr, g.tex_param, g.pltt_base) = saved;
     }
@@ -3430,6 +3527,25 @@ impl Nds {
         let t = super::note_hw(2, t);
         let g = &self.gx;
         let reg32 = |o: usize| u32::from_le_bytes([g.regs[o], g.regs[o + 1], g.regs[o + 2], g.regs[o + 3]]);
+        let ult_light = if g.ult_light_mode != 0 {
+            let lv = g.light_vec[0];
+            let lc = g.light_col[0];
+            let (lvx, lvy, lvz) = (-(lv[0] as f32), -(lv[1] as f32), -(lv[2] as f32));
+            let len = (lvx * lvx + lvy * lvy + lvz * lvz).sqrt();
+            if len > 1e-4 && (lc[0] != 0 || lc[1] != 0 || lc[2] != 0) {
+                super::render3d::UltLight {
+                    mode: g.ult_light_mode,
+                    dir: [lvx / len, lvy / len, lvz / len],
+                    col: [lc[0] as f32 / 31.0, lc[1] as f32 / 31.0, lc[2] as f32 / 31.0],
+                    ambient: [(g.ambient[0] as f32 / 31.0).max(0.35), (g.ambient[1] as f32 / 31.0).max(0.35), (g.ambient[2] as f32 / 31.0).max(0.35)],
+                }
+            } else {
+                let dl = (0.35f32 * 0.35 + 0.70 * 0.70 + 0.62 * 0.62).sqrt();
+                super::render3d::UltLight { mode: g.ult_light_mode, dir: [0.35 / dl, 0.70 / dl, 0.62 / dl], col: [0.65, 0.65, 0.65], ambient: [0.55, 0.55, 0.55] }
+            }
+        } else {
+            super::render3d::UltLight::default()
+        };
         let job = Job {
             verts: g.render.verts.clone(),
             polys,
@@ -3450,6 +3566,7 @@ impl Nds {
             texpal: texpal_mem,
             keys,
             pack: self.texpack.pack.clone(),
+            ult_light,
         };
         if std::env::var_os("SUNPETAL_3D_DEBUG").is_some() {
             eprintln!("3D frame: {} polys, wbuf {}, disp3dcnt {:04X}, clear {:08X}", job.polys.len(), job.wbuffer, job.disp3dcnt, job.clear_color);
@@ -3756,7 +3873,7 @@ mod ult_tests {
         let c_want = clip(v_ps2_mv);
 
         let mut verts = vec![super::GxVertex { x: c_ds[0], y: c_ds[1], z: c_ds[2], w: c_ds[3], ..Default::default() }];
-        let mut poly = super::GxPoly { first: 0, n: 1, attr: 0, tex: 0, pal: 0, translucent: false, sortkey: 0 };
+        let mut poly = super::GxPoly { first: 0, n: 1, attr: 0, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 };
         super::shift_poly_clip(&mut verts, &mut poly, delta_clip, [0, 0, 255, 191], 0);
         assert!((verts[0].x - c_want[0]).abs() <= 1, "x mismatch: got {} want {}", verts[0].x, c_want[0]);
         assert!((verts[0].y - c_want[1]).abs() <= 1, "y mismatch: got {} want {}", verts[0].y, c_want[1]);
@@ -3799,8 +3916,8 @@ mod gpu_fallback_tests {
     /// A job with one (degenerate, one-vertex) polygon: not an empty frame, nothing drawn by it.
     fn one_polygon() -> Job {
         let mut job = render3d::tests::empty_job();
-        job.verts.push(GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 0.0, sy: 0.0, ix: 0, iy: 0, r: 0.0, g: 0.0, b: 0.0, s: 0.0, t: 0.0 });
-        job.polys.push(GxPoly { first: 0, n: 1, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0 });
+        job.verts.push(GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 0.0, sy: 0.0, ix: 0, iy: 0, r: 0.0, g: 0.0, b: 0.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 0.0 });
+        job.polys.push(GxPoly { first: 0, n: 1, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: 0 });
         job
     }
 

@@ -106,6 +106,9 @@ struct Args {
     /// Supersampling of the 3D edges (0, 2 or 4).
     #[arg(long, value_name = "0|2|4")]
     msaa: Option<u8>,
+    /// Anisotropic texture filtering on the GPU backend (0, 2, 4, 8 or 16; У6.8).
+    #[arg(long, value_name = "0|2|4|8|16")]
+    anisotropy: Option<u8>,
     /// nearest | bilinear.
     #[arg(long)]
     texture_filter: Option<String>,
@@ -710,10 +713,20 @@ fn run(a: Args) -> Result<(), String> {
     if let Some(v) = a.msaa {
         extras.msaa = v;
     }
+    if let Some(v) = a.anisotropy {
+        extras.anisotropy = v;
+    }
     if let Some(v) = &a.texture_filter {
         extras.filter = sunpetal_runtime::nds::TexFilter::parse(v);
     }
-    if a.outline.is_some() || a.outline_width.is_some() || a.shadow.is_some() || a.shadow_radius.is_some() || a.msaa.is_some() || a.texture_filter.is_some() {
+    if a.outline.is_some()
+        || a.outline_width.is_some()
+        || a.shadow.is_some()
+        || a.shadow_radius.is_some()
+        || a.msaa.is_some()
+        || a.anisotropy.is_some()
+        || a.texture_filter.is_some()
+    {
         sunpetal_runtime::nds::set_extras(extras);
     }
     match a.renderer.as_deref() {

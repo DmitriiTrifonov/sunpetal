@@ -580,6 +580,16 @@ arrow_pick(ui, &combo_r, &mut e.texture_filter, &["nearest".to_string(), "biline
                     .selected_text(match e.msaa { 2 => "2x2".to_string(), 4 => "4x4".to_string(), _ => tx("off", "выкл") })
                     .show(ui);
 arrow_pick(ui, &combo_r, &mut e.msaa, &[0, 2, 4]);
+                let combo_r = Spin::from_label(tx("Anisotropic filtering (GPU)", "Анизотропная фильтрация (GPU)"))
+                    .selected_text(match e.anisotropy {
+                        2 => "2x".to_string(),
+                        4 => "4x".to_string(),
+                        8 => "8x".to_string(),
+                        16 => "16x".to_string(),
+                        _ => tx("off", "выкл"),
+                    })
+                    .show(ui);
+arrow_pick(ui, &combo_r, &mut e.anisotropy, &[0, 2, 4, 8, 16]);
                 if e.msaa > 0 {
                     let used = crate::effects::effective_msaa(video_res, e.msaa, s.video.renderer == "gpu");
                     if used != e.msaa {
