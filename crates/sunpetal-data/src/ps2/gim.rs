@@ -108,7 +108,7 @@ pub fn encode(m: &Motion) -> Vec<u8> {
     out[ph + 4..ph + 8].copy_from_slice(&m.range.to_le_bytes());
     for (j, slot) in m.joints.iter().enumerate() {
         let Some(jt) = slot else { continue };
-        while out.len() % 16 != 0 {
+        while !out.len().is_multiple_of(16) {
             out.push(0);
         }
         let o = out.len();

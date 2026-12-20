@@ -92,10 +92,15 @@ pub const SYNTH_FRAMES: u32 = 12;
 /// `Synthesis` (0x1341d0): the keys of the motion before (`cur`) blended into the new ones; `cnt` counts down
 /// from [`SYNTH_FRAMES`]. A rotation axis that would turn by more than π/2 a frame takes the new value.
 pub fn synthesis(cur: &[Key], new: &[Key], cnt: u32) -> Vec<Key> {
-    if cnt == 0 {
+    synthesis_frac(cur, new, f64::from(cnt))
+}
+
+/// Fractional-frame [`synthesis`] for 60 fps interpolation (У5.7/У5.8): `rem` counts down in `0.0..=SYNTH_FRAMES`.
+pub fn synthesis_frac(cur: &[Key], new: &[Key], rem: f64) -> Vec<Key> {
+    if rem <= 0.0 || cur.len() != new.len() {
         return new.to_vec();
     }
-    let w = f64::from(cnt) / f64::from(SYNTH_FRAMES);
+    let w = (rem / f64::from(SYNTH_FRAMES)).clamp(0.0, 1.0);
     cur.iter()
         .zip(new)
         .map(|(c, n)| {
@@ -168,17 +173,7 @@ pub fn identity() -> Mat {
 
 /// Converts `SPM2` bones to `gig::Joint` entries sufficient for [`sample`] (`init_key` and `standard_joint`).
 pub fn joints_from_spm2(bones: &[crate::spm2::Bone]) -> Vec<Joint> {
-    bones
-        .iter()
-        .map(|b| Joint {
-            is_bone_ref: false,
-            key_no: 0,
-            child: -1,
-            next: -1,
-            standard_joint: b.standard.map_or(-1, |s| s as i16),
-            init_key: b.rest,
-        })
-        .collect()
+    bones.iter().map(|b| Joint { is_bone_ref: false, key_no: 0, child: -1, next: -1, standard_joint: b.standard.map_or(-1, |s| s as i16), init_key: b.rest }).collect()
 }
 
 /// Samples a PS2 `GIM0100` motion on an `SPM2` skeleton and returns world matrices (`Mat`) for every bone.
@@ -204,6 +199,314 @@ pub fn pose_spm2(bones: &[crate::spm2::Bone], m: &Motion, frame: f64, chara: boo
     let joints = joints_from_spm2(bones);
     let keys = sample(&joints, m, frame, chara);
     world_spm2(bones, &keys)
+}
+
+/// Core 15 humanoid bone mapping `(ps2_std, ds_stk_slot)` from `data/ult/bones.toml` (У5.2).
+pub const DS_TO_PS2_STD: [(u16, usize); 15] = [
+    (0, 2),   // Bip01_Pelvis -> pelvis
+    (1, 3),   // Bip01_Spine -> spine
+    (2, 8),   // Bip01_Head -> head
+    (3, 14),  // Bip01_R_UpperArm -> r_upper_arm
+    (4, 15),  // Bip01_R_Forearm -> r_forearm
+    (5, 16),  // Bip01_R_Hand -> r_hand
+    (7, 10),  // Bip01_L_UpperArm -> l_upper_arm
+    (8, 11),  // Bip01_L_Forearm -> l_forearm
+    (9, 12),  // Bip01_L_Hand -> l_hand
+    (11, 17), // Bip01_R_Thigh -> r_thigh
+    (12, 18), // Bip01_R_Calf -> r_calf
+    (13, 19), // Bip01_R_Foot -> r_foot
+    (14, 4),  // Bip01_L_Thigh -> l_thigh
+    (15, 5),  // Bip01_L_Calf -> l_calf
+    (16, 6),  // Bip01_L_Foot -> l_foot
+];
+
+type Mat3 = [[f64; 3]; 3];
+type Vec3 = [f64; 3];
+
+const ID3: Mat3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+fn sub3(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross3(a: Vec3, b: Vec3) -> Vec3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn norm3(v: Vec3) -> Option<Vec3> {
+    let l = dot3(v, v).sqrt();
+    (l > 1e-8).then(|| [v[0] / l, v[1] / l, v[2] / l])
+}
+
+fn mul3(a: &Mat3, b: &Mat3) -> Mat3 {
+    let mut m = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            m[i][j] = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+        }
+    }
+    m
+}
+
+fn transpose3(a: &Mat3) -> Mat3 {
+    [[a[0][0], a[1][0], a[2][0]], [a[0][1], a[1][1], a[2][1]], [a[0][2], a[1][2], a[2][2]]]
+}
+
+/// Shortest-arc rotation matrix mapping unit vector `u` onto unit vector `v`.
+fn rot_between(u: Vec3, v: Vec3) -> Mat3 {
+    let c = dot3(u, v).clamp(-1.0, 1.0);
+    if c > 0.999_999 {
+        return ID3;
+    }
+    if c < -0.999_999 {
+        let ortho = if u[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let ax = norm3(cross3(u, ortho)).unwrap_or([0.0, 1.0, 0.0]);
+        return [
+            [2.0 * ax[0] * ax[0] - 1.0, 2.0 * ax[0] * ax[1], 2.0 * ax[0] * ax[2]],
+            [2.0 * ax[1] * ax[0], 2.0 * ax[1] * ax[1] - 1.0, 2.0 * ax[1] * ax[2]],
+            [2.0 * ax[2] * ax[0], 2.0 * ax[2] * ax[1], 2.0 * ax[2] * ax[2] - 1.0],
+        ];
+    }
+    let k = cross3(u, v);
+    let f = 1.0 / (1.0 + c);
+    let kx = [[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]];
+    let kx2 = mul3(&kx, &kx);
+    let mut r = ID3;
+    for i in 0..3 {
+        for j in 0..3 {
+            r[i][j] += kx[i][j] + kx2[i][j] * f;
+        }
+    }
+    r
+}
+
+/// Orthonormal frame `[e0, e1, e2]` from a primary axis and a secondary direction (columns of the 3×3 matrix).
+fn frame_from_two(primary: Vec3, secondary: Vec3) -> Option<Mat3> {
+    let e0 = norm3(primary)?;
+    let e2 = norm3(cross3(e0, secondary))?;
+    let e1 = cross3(e2, e0);
+    Some([[e0[0], e1[0], e2[0]], [e0[1], e1[1], e2[1]], [e0[2], e1[2], e2[2]]])
+}
+
+fn mat_rot(m: &Mat) -> Mat3 {
+    [[m[0][0], m[0][1], m[0][2]], [m[1][0], m[1][1], m[1][2]], [m[2][0], m[2][1], m[2][2]]]
+}
+
+fn mat_pos(m: &Mat) -> Vec3 {
+    [m[0][3], m[1][3], m[2][3]]
+}
+
+fn mat_from_rp(r: &Mat3, p: Vec3) -> Mat {
+    [[r[0][0], r[0][1], r[0][2], p[0]], [r[1][0], r[1][1], r[1][2], p[1]], [r[2][0], r[2][1], r[2][2], p[2]], [0.0, 0.0, 0.0, 1.0]]
+}
+
+/// Fallback Р-2 pose (У5.6): drives an `SPM2` humanoid skeleton from live DS bone matrices (`ds_rel[0..21]`
+/// in character root space, same scale as `InitKey`) using the 15-bone map of У5.2 (`data/ult/bones.toml`).
+///
+/// Core bones align their world orientation to the live DS segment directions while preserving PS2 bone
+/// lengths via FK from the live DS pelvis position; unpaired PS2 bones (fingers, cloth) follow their parent
+/// in rest pose. Returns `None` if the `SPM2` skeleton lacks the humanoid pelvis/spine standard joints.
+pub fn retarget_ds_bones(bones: &[crate::spm2::Bone], ds_rel: &[Mat; 21]) -> Option<Vec<Mat>> {
+    let rest_k: Vec<Key> = bones.iter().map(|b| b.rest.map(f64::from)).collect();
+    let rest_w = world_spm2(bones, &rest_k);
+    let mut std_bi = [None::<usize>; 17];
+    for (bi, b) in bones.iter().enumerate() {
+        if let Some(s) = b.standard.filter(|&s| (s as usize) < std_bi.len()) {
+            std_bi[s as usize] = Some(bi);
+        }
+    }
+    let _pelvis_bi = std_bi[0]?;
+    let _spine_bi = std_bi[1]?;
+
+    let ds_pos = |slot: usize| -> Vec3 { mat_pos(&ds_rel[slot]) };
+    let rest_pos = |std: usize| -> Option<Vec3> { std_bi[std].map(|bi| mat_pos(&rest_w[bi])) };
+
+    let mut delta_r: [Option<Mat3>; 17] = [None; 17];
+
+    // Pelvis (std 0): primary = spine - pelvis, secondary = l_thigh - r_thigh
+    if let (Some(p0), Some(p1), Some(pl), Some(pr)) = (rest_pos(0), rest_pos(1), rest_pos(14), rest_pos(11)) {
+        if let (Some(fr), Some(fc)) = (frame_from_two(sub3(p1, p0), sub3(pl, pr)), frame_from_two(sub3(ds_pos(3), ds_pos(2)), sub3(ds_pos(4), ds_pos(17)))) {
+            delta_r[0] = Some(mul3(&fc, &transpose3(&fr)));
+        }
+    }
+
+    // Spine (std 1): primary = head - spine, secondary = l_upper_arm - r_upper_arm
+    if let (Some(p1), Some(p2), Some(pl), Some(pr)) = (rest_pos(1), rest_pos(2), rest_pos(7), rest_pos(3)) {
+        if let (Some(fr), Some(fc)) = (frame_from_two(sub3(p2, p1), sub3(pl, pr)), frame_from_two(sub3(ds_pos(8), ds_pos(3)), sub3(ds_pos(10), ds_pos(14)))) {
+            delta_r[1] = Some(mul3(&fc, &transpose3(&fr)));
+        }
+    }
+
+    // Head (std 2): DS Bip01_Head has +X=up, +Y=left, -Z=forward in Biped rest pose.
+    {
+        let h_cur = mat_rot(&ds_rel[8]);
+        if let (Some(c0), Some(c1)) = (norm3([h_cur[0][0], h_cur[1][0], h_cur[2][0]]), norm3([h_cur[0][1], h_cur[1][1], h_cur[2][1]])) {
+            if let Some(fc) = frame_from_two(c0, c1) {
+                // Rest frame with primary=+Y (up), secondary=+X (left)
+                if let Some(fr) = frame_from_two([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]) {
+                    delta_r[2] = Some(mul3(&fc, &transpose3(&fr)));
+                }
+            }
+        }
+    }
+
+    // Limb segments: shortest-arc rotation from rest segment vector to live DS segment vector.
+    const SEGMENTS: [(usize, usize, usize, usize); 8] = [
+        (3, 4, 14, 15),   // r_upper_arm -> r_forearm
+        (4, 5, 15, 16),   // r_forearm -> r_hand
+        (7, 8, 10, 11),   // l_upper_arm -> l_forearm
+        (8, 9, 11, 12),   // l_forearm -> l_hand
+        (11, 12, 17, 18), // r_thigh -> r_calf
+        (12, 13, 18, 19), // r_calf -> r_foot
+        (14, 15, 4, 5),   // l_thigh -> l_calf
+        (15, 16, 5, 6),   // l_calf -> l_foot
+    ];
+    for (ps, cs, ds_p, ds_c) in SEGMENTS {
+        if let (Some(rp), Some(rc)) = (rest_pos(ps), rest_pos(cs)) {
+            if let (Some(u_rest), Some(u_cur)) = (norm3(sub3(rc, rp)), norm3(sub3(ds_pos(ds_c), ds_pos(ds_p)))) {
+                delta_r[ps] = Some(rot_between(u_rest, u_cur));
+            }
+        }
+    }
+
+    // End effectors (hands & feet) inherit their parent limb's delta rotation (DS leaves have no child segment).
+    delta_r[5] = delta_r[4];
+    delta_r[9] = delta_r[8];
+    delta_r[13] = delta_r[12];
+    delta_r[16] = delta_r[15];
+
+    // Forward kinematics over the PS2 bone tree: live pelvis position, PS2 bone lengths, retargeted orientations.
+    let mut out: Vec<Option<Mat>> = vec![None; bones.len()];
+    fn build(i: usize, bones: &[crate::spm2::Bone], rest_k: &[Key], rest_w: &[Mat], delta_r: &[Option<Mat3>; 17], pelvis_pos: Vec3, out: &mut Vec<Option<Mat>>) -> Mat {
+        if let Some(m) = out[i] {
+            return m;
+        }
+        let parent_m = match bones[i].parent {
+            Some(p) if (p as usize) < bones.len() && (p as usize) != i => Some(build(p as usize, bones, rest_k, rest_w, delta_r, pelvis_pos, out)),
+            _ => None,
+        };
+        let std = bones[i].standard.map(|s| s as usize);
+        let m = if let Some(dr) = std.and_then(|s| delta_r.get(s).copied().flatten()) {
+            let r_world = mul3(&dr, &mat_rot(&rest_w[i]));
+            let p_world = if std == Some(0) {
+                pelvis_pos
+            } else if let Some(pm) = parent_m {
+                let lp = [rest_k[i][0], rest_k[i][1], rest_k[i][2]];
+                [
+                    pm[0][0] * lp[0] + pm[0][1] * lp[1] + pm[0][2] * lp[2] + pm[0][3],
+                    pm[1][0] * lp[0] + pm[1][1] * lp[1] + pm[1][2] * lp[2] + pm[1][3],
+                    pm[2][0] * lp[0] + pm[2][1] * lp[1] + pm[2][2] * lp[2] + pm[2][3],
+                ]
+            } else {
+                mat_pos(&rest_w[i])
+            };
+            mat_from_rp(&r_world, p_world)
+        } else {
+            let lm = key_matrix(&rest_k[i]);
+            match parent_m {
+                Some(pm) => mul(&pm, &lm),
+                None => lm,
+            }
+        };
+        out[i] = Some(m);
+        m
+    }
+    let pelvis_pos = ds_pos(2);
+    Some((0..bones.len()).map(|i| build(i, bones, &rest_k, &rest_w, &delta_r, pelvis_pos, &mut out)).collect())
+}
+
+/// World-space rotation delta of DS `Bip01_Head` (`ds_rel[8]`) relative to its Biped rest pose
+/// (`+X = up`, `+Y = left`, `-Z = forward`).
+fn ds_head_delta_rot(ds_head: &Mat) -> Option<Mat3> {
+    let h_cur = mat_rot(ds_head);
+    let c0 = norm3([h_cur[0][0], h_cur[1][0], h_cur[2][0]])?;
+    let c1 = norm3([h_cur[0][1], h_cur[1][1], h_cur[2][1]])?;
+    let fc = frame_from_two(c0, c1)?;
+    let fr = frame_from_two([0.0, 1.0, 0.0], [1.0, 0.0, 0.0])?;
+    Some(mul3(&fc, &transpose3(&fr)))
+}
+
+fn rest_world_of(bones: &[crate::spm2::Bone], mut idx: usize) -> Mat {
+    let mut chain = Vec::new();
+    let mut seen = 0;
+    while idx < bones.len() && seen < bones.len() {
+        chain.push(idx);
+        seen += 1;
+        match bones[idx].parent {
+            Some(p) if (p as usize) < bones.len() && (p as usize) != idx => idx = p as usize,
+            _ => break,
+        }
+    }
+    let mut m = IDENTITY;
+    for &i in chain.iter().rev() {
+        m = mul(&m, &key_matrix(&bones[i].rest.map(f64::from)));
+    }
+    m
+}
+
+fn is_descendant(bones: &[crate::spm2::Bone], mut idx: usize, ancestor: usize) -> bool {
+    let mut steps = 0;
+    while idx < bones.len() && steps < bones.len() {
+        steps += 1;
+        match bones[idx].parent {
+            Some(p) if (p as usize) == ancestor => return true,
+            Some(p) if (p as usize) < bones.len() && (p as usize) != idx => idx = p as usize,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn mul3v(m: &Mat3, v: Vec3) -> Vec3 {
+    [m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2], m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2], m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]]
+}
+
+/// Overlays DS `Bip01_Head` world orientation (`ds_rel[8]`) onto the PS2 head bone (`standard == Some(2)`)
+/// and propagates the incremental rotation around the head pivot to all descendants of the head bone (У5.10).
+pub fn apply_ds_head_rot(bones: &[crate::spm2::Bone], world: &mut [Mat], ds_head: &Mat) -> bool {
+    let Some(head_bi) = bones.iter().position(|b| b.standard == Some(2)) else {
+        return false;
+    };
+    if head_bi >= world.len() {
+        return false;
+    }
+    let Some(r_ds) = ds_head_delta_rot(ds_head) else {
+        return false;
+    };
+    let r_rest_ps2 = mat_rot(&rest_world_of(bones, head_bi));
+    let r_target = mul3(&r_ds, &r_rest_ps2);
+    let r_cur = mat_rot(&world[head_bi]);
+    let p_head = mat_pos(&world[head_bi]);
+    let r_step = mul3(&r_target, &transpose3(&r_cur));
+    world[head_bi] = mat_from_rp(&r_target, p_head);
+    for i in 0..bones.len().min(world.len()) {
+        if i != head_bi && is_descendant(bones, i, head_bi) {
+            let r_new = mul3(&r_step, &mat_rot(&world[i]));
+            let dp = mul3v(&r_step, sub3(mat_pos(&world[i]), p_head));
+            world[i] = mat_from_rp(&r_new, [p_head[0] + dp[0], p_head[1] + dp[1], p_head[2] + dp[2]]);
+        }
+    }
+    true
+}
+
+/// 3D angular difference (in degrees, `0..=180`) between the PS2 head bone's current world orientation
+/// and DS `Bip01_Head` (`ds_rel[8]`) in character root space (KT У5.10).
+pub fn head_angle_diff_deg(bones: &[crate::spm2::Bone], world: &[Mat], ds_head: &Mat) -> Option<f64> {
+    let head_bi = bones.iter().position(|b| b.standard == Some(2))?;
+    if head_bi >= world.len() {
+        return None;
+    }
+    let r_ds = ds_head_delta_rot(ds_head)?;
+    let r_rest_ps2 = mat_rot(&rest_world_of(bones, head_bi));
+    let r_ps2 = mul3(&mat_rot(&world[head_bi]), &transpose3(&r_rest_ps2));
+    let r_err = mul3(&r_ps2, &transpose3(&r_ds));
+    let trace = r_err[0][0] + r_err[1][1] + r_err[2][2];
+    let cos_t = ((trace - 1.0) * 0.5).clamp(-1.0, 1.0);
+    Some(cos_t.acos().to_degrees())
 }
 
 #[cfg(test)]
@@ -274,5 +577,123 @@ mod tests {
         let w_gig = world(&js, &sample(&js, &m, 5.0, true));
         let w_spm = pose_spm2(&bones, &m, 5.0, true);
         assert_eq!(w_gig, w_spm);
+    }
+
+    #[test]
+    fn retarget_ds_bones_reproduces_rest_pose_and_tracks_limb_swing() {
+        let b = |parent: Option<u16>, standard: Option<u16>, pos: [f32; 3]| crate::spm2::Bone { parent, standard, ds: None, rest: [pos[0], pos[1], pos[2], 0.0, 0.0, 0.0] };
+        // 15 core humanoid bones + 1 unpaired finger on l_hand (idx 8) + 1 cloth on spine (idx 1)
+        let bones = vec![
+            b(None, Some(0), [0.0, 9.0, 0.0]),       // 0: pelvis
+            b(Some(0), Some(1), [0.0, 2.0, 0.0]),    // 1: spine (0,11,0)
+            b(Some(1), Some(2), [0.0, 4.0, 0.0]),    // 2: head (0,15,0)
+            b(Some(1), Some(3), [-1.3, 3.0, 0.0]),   // 3: r_upper_arm (-1.3,14,0)
+            b(Some(3), Some(4), [-0.8, -3.0, 0.0]),  // 4: r_forearm (-2.1,11,0)
+            b(Some(4), Some(5), [-0.2, -2.0, 0.0]),  // 5: r_hand (-2.3,9,0)
+            b(Some(1), Some(7), [1.3, 3.0, 0.0]),    // 6: l_upper_arm (1.3,14,0)
+            b(Some(6), Some(8), [0.8, -3.0, 0.0]),   // 7: l_forearm (2.1,11,0)
+            b(Some(7), Some(9), [0.2, -2.0, 0.0]),   // 8: l_hand (2.3,9,0)
+            b(Some(0), Some(11), [-1.0, 0.0, 0.0]),  // 9: r_thigh (-1,9,0)
+            b(Some(9), Some(12), [0.0, -4.5, 0.0]),  // 10: r_calf (-1,4.5,0)
+            b(Some(10), Some(13), [0.0, -3.0, 0.0]), // 11: r_foot (-1,1.5,0)
+            b(Some(0), Some(14), [1.0, 0.0, 0.0]),   // 12: l_thigh (1,9,0)
+            b(Some(12), Some(15), [0.0, -4.5, 0.0]), // 13: l_calf (1,4.5,0)
+            b(Some(13), Some(16), [0.0, -3.0, 0.0]), // 14: l_foot (1,1.5,0)
+            b(Some(8), Some(30), [0.0, -0.5, 0.1]),  // 15: unpaired finger on l_hand
+            b(Some(1), Some(45), [0.0, 0.5, -1.0]),  // 16: unpaired cloth on spine
+        ];
+        let rest_k: Vec<Key> = bones.iter().map(|x| x.rest.map(f64::from)).collect();
+        let rest_w = world_spm2(&bones, &rest_k);
+
+        // Build DS rest matrices matching the PS2 rest positions (Biped head frame: +X=up, +Y=left, -Z=forward).
+        let mut ds_rel = [IDENTITY; 21];
+        for &(std, slot) in &DS_TO_PS2_STD {
+            let bi = bones.iter().position(|x| x.standard == Some(std)).unwrap();
+            ds_rel[slot] = rest_w[bi];
+        }
+        ds_rel[8] = [[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 15.0], [0.0, 0.0, -1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+
+        // 1. Rest pose: exact match on all 17 bones (including unpaired finger & cloth).
+        let got_rest = retarget_ds_bones(&bones, &ds_rel).unwrap();
+        for (i, (g, w)) in got_rest.iter().zip(&rest_w).enumerate() {
+            for r in 0..4 {
+                for c in 0..4 {
+                    assert!((g[r][c] - w[r][c]).abs() < 1e-9, "bone {i} [{r}][{c}]: got {} want {}", g[r][c], w[r][c]);
+                }
+            }
+        }
+
+        // 2. Swing left leg forward (+Z) by 45 deg around X at the hip: foot should track DS foot closely.
+        let ang = std::f64::consts::FRAC_PI_4;
+        let (s, c) = ang.sin_cos();
+        let hip = mat_pos(&ds_rel[4]);
+        let swing_x = |p: Vec3| -> Vec3 {
+            let d = sub3(p, hip);
+            [hip[0] + d[0], hip[1] + c * d[1] + s * d[2], hip[2] - s * d[1] + c * d[2]]
+        };
+        let calf_sw = swing_x(mat_pos(&ds_rel[5]));
+        let foot_sw = swing_x(mat_pos(&ds_rel[6]));
+        ds_rel[5][0][3] = calf_sw[0];
+        ds_rel[5][1][3] = calf_sw[1];
+        ds_rel[5][2][3] = calf_sw[2];
+        ds_rel[6][0][3] = foot_sw[0];
+        ds_rel[6][1][3] = foot_sw[1];
+        ds_rel[6][2][3] = foot_sw[2];
+
+        let got_step = retarget_ds_bones(&bones, &ds_rel).unwrap();
+        let l_foot_got = mat_pos(&got_step[14]);
+        let foot_err = dot3(sub3(l_foot_got, foot_sw), sub3(l_foot_got, foot_sw)).sqrt();
+        assert!(foot_err < 1e-9, "left foot should track swung DS leg, err={foot_err}");
+
+        // Finger remains rigidly attached to l_hand.
+        let finger_dist = dot3(sub3(mat_pos(&got_step[15]), mat_pos(&got_step[8])), sub3(mat_pos(&got_step[15]), mat_pos(&got_step[8]))).sqrt();
+        assert!((finger_dist - (0.5f64.hypot(0.1))).abs() < 1e-9);
+
+        // 3. Non-humanoid (no pelvis std 0) returns None.
+        assert!(retarget_ds_bones(&[b(None, None, [0.0; 3])], &ds_rel).is_none());
+    }
+
+    #[test]
+    fn apply_ds_head_rot_aligns_head_and_descendants_within_tolerance() {
+        let b = |parent: Option<u16>, standard: Option<u16>, pos: [f32; 3]| crate::spm2::Bone { parent, standard, ds: None, rest: [pos[0], pos[1], pos[2], 0.0, 0.0, 0.0] };
+        let bones = vec![
+            b(None, Some(0), [0.0, 9.0, 0.0]),     // 0: pelvis
+            b(Some(0), Some(1), [0.0, 2.0, 0.0]),  // 1: spine
+            b(Some(1), Some(2), [0.0, 4.0, 0.0]),  // 2: head (0,15,0)
+            b(Some(2), Some(50), [0.0, 1.2, 0.5]), // 3: head child (hat/hair)
+        ];
+        let rest_k: Vec<Key> = bones.iter().map(|x| x.rest.map(f64::from)).collect();
+        let mut world = world_spm2(&bones, &rest_k);
+
+        // Rotate DS head by yaw +35 deg around Y, then pitch -20 deg around X.
+        let yaw = 35.0f64.to_radians();
+        let pitch = (-20.0f64).to_radians();
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let ry: Mat3 = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
+        let rx: Mat3 = [[1.0, 0.0, 0.0], [0.0, cp, -sp], [0.0, sp, cp]];
+        let r_turn = mul3(&ry, &rx);
+        let biped_rest: Mat3 = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]];
+        let ds_head = mat_from_rp(&mul3(&r_turn, &biped_rest), [0.0, 15.0, 0.0]);
+
+        // Before overlay: angular diff should be significant (~39.7 deg).
+        let before_err = head_angle_diff_deg(&bones, &world, &ds_head).unwrap();
+        assert!(before_err > 35.0 && before_err < 45.0, "unexpected before_err={before_err}");
+
+        // Pure yaw check: 30 deg yaw alone should report exactly 30 deg.
+        let (s30, c30) = 30.0f64.to_radians().sin_cos();
+        let ds_yaw30 = mat_from_rp(&mul3(&[[c30, 0.0, s30], [0.0, 1.0, 0.0], [-s30, 0.0, c30]], &biped_rest), [0.0, 15.0, 0.0]);
+        assert!((head_angle_diff_deg(&bones, &world, &ds_yaw30).unwrap() - 30.0).abs() < 1e-6);
+
+        // Apply overlay: angular diff drops to ~0 deg, head pos preserved, child rotates rigidly around head.
+        assert!(apply_ds_head_rot(&bones, &mut world, &ds_head));
+        let after_err = head_angle_diff_deg(&bones, &world, &ds_head).unwrap();
+        assert!(after_err < 1e-6, "after_err={after_err}");
+        assert_eq!(mat_pos(&world[2]), [0.0, 15.0, 0.0]);
+        let child_off = sub3(mat_pos(&world[3]), mat_pos(&world[2]));
+        let want_off = mul3v(&r_turn, [0.0, f64::from(1.2f32), f64::from(0.5f32)]);
+        for a in 0..3 {
+            assert!((child_off[a] - want_off[a]).abs() < 1e-9, "child axis {a}: got {} want {}", child_off[a], want_off[a]);
+        }
     }
 }

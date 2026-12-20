@@ -448,12 +448,14 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
             let rows: Vec<Value> = debug::char_bones()
                 .into_iter()
                 .map(|c| {
-                    let joints: Vec<Value> = c
-                        .joints
-                        .into_iter()
-                        .map(|(name, ds, ps2)| json!({"name": name, "ds": ds, "ps2": ps2}))
-                        .collect();
-                    json!({"model": c.model, "motion": c.motion, "ds_frame": c.ds_frame, "ps2_frame": c.ps2_frame, "height_px": c.height_px, "joints": joints})
+                    let joints: Vec<Value> = c.joints.into_iter().map(|(name, ds, ps2)| json!({"name": name, "ds": ds, "ps2": ps2})).collect();
+                    json!({
+                        "model": c.model, "path": c.path, "motion": c.motion, "ds_frame": c.ds_frame,
+                        "ps2_frame": c.ps2_frame, "height_px": c.height_px, "joints": joints,
+                        "head_rot": [c.head_rot_ds.0, c.head_rot_ds.1],
+                        "head_rot_applied": c.head_rot_applied,
+                        "head_err_deg": c.head_angle_err_deg
+                    })
                 })
                 .collect();
             done(json!({"chars": rows}))

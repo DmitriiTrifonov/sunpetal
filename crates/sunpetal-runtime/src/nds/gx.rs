@@ -313,12 +313,16 @@ struct UltPart {
     char_tris: Vec<[(u16, UltVertex); 3]>,
 }
 
-/// Character animation state read from DS RAM for a drawn character (У5.5).
+/// Character animation state read from DS RAM for a drawn character (У5.5/У5.10).
 #[derive(Clone, Debug)]
 struct CharAnimState {
     code: String,
     ds_frame: f64,
     ds_num_frames: u16,
+    /// Current `ROTHEAD` angles `(axis0_pitch, axis1_yaw)` in 16-bit NitroSDK angle units (`ch+0x1E48`, `ch+0x1E58`).
+    head_rot_ds: (i32, i32),
+    /// True while `ROTHEAD` is non-zero or interpolating (`cur != 0 || step < frames`).
+    head_rot_active: bool,
 }
 
 /// Replaced batch seen during the current frame build.
@@ -329,8 +333,7 @@ struct UltSeen {
     attr: u32,
     polys: usize,
     anim: Option<CharAnimState>,
-    #[cfg(feature = "debug-tools")]
-    ds_bones: Option<(Mtx, [Mtx; 21])>,
+    ds_bones: Option<(Mtx, Mtx, [Mtx; 21])>,
 }
 
 /// Replaced model instance queued for `ult_apply` on swap.
@@ -339,21 +342,163 @@ struct UltAt {
     m: Mtx,
     attr: u32,
     anim: Option<CharAnimState>,
-    #[cfg(feature = "debug-tools")]
-    ds_bones: Option<(Mtx, [Mtx; 21])>,
+    ds_bones: Option<(Mtx, Mtx, [Mtx; 21])>,
 }
 
-/// Screen-space bone comparison snapshot for a character drawn with `SUNPETAL_ULT_ANIM` (KT У5.5).
+/// Screen-space bone comparison snapshot for a character drawn with `SUNPETAL_ULT_ANIM` (KT У5.5/У5.6).
 #[cfg(feature = "debug-tools")]
 #[derive(Clone, Debug)]
 pub struct CharBonesSample {
     pub model: String,
+    pub path: &'static str,
     pub motion: Option<String>,
     pub ds_frame: f64,
     pub ps2_frame: f64,
     pub height_px: f64,
     /// `(name, ds_screen_xy, ps2_screen_xy)` in 256×192 top-screen pixels.
     pub joints: Vec<(&'static str, [f64; 2], [f64; 2])>,
+    /// Current DS `ROTHEAD` angles `(axis0, axis1)` in 16-bit angle units (У5.10).
+    pub head_rot_ds: (i32, i32),
+    /// True if DS head rotation was overlaid onto the PS2 head bone this frame (У5.10).
+    pub head_rot_applied: bool,
+    /// 3D angular difference (degrees) between PS2 head bone and DS `Bip01_Head` (KT У5.10).
+    pub head_angle_err_deg: Option<f64>,
+}
+
+/// Head rotation overlay mode selected by `SUNPETAL_ULT_HEAD_ROT` (У5.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CharHeadRotMode {
+    /// Apply DS `Bip01_Head` orientation while `ROTHEAD` is active (`cur != 0 || step < frames`).
+    Auto,
+    /// Always overlay DS `Bip01_Head` orientation onto the PS2 head bone.
+    Always,
+    /// Disable DS head rotation overlay.
+    Off,
+}
+
+impl CharHeadRotMode {
+    fn from_env() -> Self {
+        match std::env::var("SUNPETAL_ULT_HEAD_ROT").as_deref() {
+            Ok("0") | Ok("false") | Ok("off") => Self::Off,
+            Ok("always") => Self::Always,
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// Character pose backend selected by `SUNPETAL_ULT_ANIM_MODE` (У5.6 gate Р-2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CharAnimMode {
+    /// Primary Р-2 path (PS2 `GIM` when paired), falling back to DS-bone retargeting for `ds-only` motions.
+    Auto,
+    /// PS2 `GIM` only (rest pose for unpaired motions).
+    Gim,
+    /// Fallback Р-2 path: drive PS2 bones from live DS bone matrices (`retarget_ds_bones`, map У5.2).
+    DsBones,
+}
+
+impl CharAnimMode {
+    fn from_env() -> Self {
+        match std::env::var("SUNPETAL_ULT_ANIM_MODE").as_deref() {
+            Ok("gim") | Ok("GIM") => Self::Gim,
+            Ok("ds-bones") | Ok("ds_bones") | Ok("ds") => Self::DsBones,
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// Per-character animation tracker for 60 fps sub-frame interpolation (У5.7) and 12-frame `Synthesis` blends (У5.8).
+#[derive(Clone, Debug, Default)]
+struct CharAnimTracker {
+    code: String,
+    last_ds_frame: f64,
+    ds_step: f64,
+    sub_ticks: u32,
+    last_keys: Vec<sunpetal_data::ps2::pose::Key>,
+    synth_from: Vec<sunpetal_data::ps2::pose::Key>,
+    synth_rem: f64,
+}
+
+impl CharAnimTracker {
+    /// Advances the tracker for a new VBlank and returns the interpolated DS frame (У5.7).
+    /// When `code` changes and `blend` is enabled, arms a 12-frame (30 fps) `Synthesis` blend from `last_keys` (У5.8).
+    fn step(&mut self, code: &str, ds_frame: f64, ds_num_frames: u16, interp_60fps: bool, blend: bool) -> f64 {
+        if self.code != code {
+            if blend && !self.last_keys.is_empty() {
+                self.synth_from = self.last_keys.clone();
+                self.synth_rem = f64::from(sunpetal_data::ps2::pose::SYNTH_FRAMES);
+            } else {
+                self.synth_rem = 0.0;
+            }
+            self.code.clear();
+            self.code.push_str(code);
+            self.last_ds_frame = ds_frame;
+            self.ds_step = 0.0;
+            self.sub_ticks = 0;
+            return ds_frame;
+        }
+        let diff = ds_frame - self.last_ds_frame;
+        if diff.abs() > 1e-6 {
+            let step = if diff > 0.0 {
+                diff
+            } else if ds_num_frames > 0 && diff + f64::from(ds_num_frames) > 0.0 {
+                diff + f64::from(ds_num_frames)
+            } else {
+                0.0
+            };
+            if step > 0.0 && step <= 4.0 {
+                self.ds_step = step;
+            }
+            self.last_ds_frame = ds_frame;
+            self.sub_ticks = 0;
+            ds_frame
+        } else {
+            self.sub_ticks = self.sub_ticks.saturating_add(1);
+            if interp_60fps && self.sub_ticks == 1 && self.ds_step > 0.0 {
+                ds_frame + 0.5 * self.ds_step
+            } else {
+                ds_frame
+            }
+        }
+    }
+
+    /// Applies `Synthesis` blend (if active) to `new_keys`, updates `last_keys`, and advances the blend counter by 0.5 (60 fps).
+    fn blend_keys(&mut self, new_keys: Vec<sunpetal_data::ps2::pose::Key>) -> Vec<sunpetal_data::ps2::pose::Key> {
+        let out = if self.synth_rem > 0.0 && self.synth_from.len() == new_keys.len() {
+            let k = sunpetal_data::ps2::pose::synthesis_frac(&self.synth_from, &new_keys, self.synth_rem);
+            self.synth_rem = (self.synth_rem - 0.5).max(0.0);
+            k
+        } else {
+            self.synth_rem = 0.0;
+            new_keys
+        };
+        self.last_keys = out.clone();
+        out
+    }
+}
+
+/// Converts DS bone matrices `stk[0..21]` from view space into character root space (`inv(root_mv) * stk[s]`)
+/// in `InitKey` units (1:1 with PS2) for `pose::retarget_ds_bones` (У5.6).
+fn ds_bones_relative(root_mv: &Mtx, stk: &[Mtx; 21]) -> [sunpetal_data::ps2::pose::Mat; 21] {
+    let f = |x: i32| x as f64 / 4096.0;
+    let c0 = [f(root_mv[0]), f(root_mv[1]), f(root_mv[2])];
+    let c1 = [f(root_mv[4]), f(root_mv[5]), f(root_mv[6])];
+    let c2 = [f(root_mv[8]), f(root_mv[9]), f(root_mv[10])];
+    let t0 = [f(root_mv[12]), f(root_mv[13]), f(root_mv[14])];
+    let s0_sq = (c0[0] * c0[0] + c0[1] * c0[1] + c0[2] * c0[2]).max(1e-12);
+    let s1_sq = (c1[0] * c1[0] + c1[1] * c1[1] + c1[2] * c1[2]).max(1e-12);
+    let s2_sq = (c2[0] * c2[0] + c2[1] * c2[1] + c2[2] * c2[2]).max(1e-12);
+    let inv_vec = |v: [f64; 3]| -> [f64; 3] {
+        [(c0[0] * v[0] + c0[1] * v[1] + c0[2] * v[2]) / s0_sq, (c1[0] * v[0] + c1[1] * v[1] + c1[2] * v[2]) / s1_sq, (c2[0] * v[0] + c2[1] * v[1] + c2[2] * v[2]) / s2_sq]
+    };
+    std::array::from_fn(|s| {
+        let m = &stk[s];
+        let r0 = inv_vec([f(m[0]), f(m[1]), f(m[2])]);
+        let r1 = inv_vec([f(m[4]), f(m[5]), f(m[6])]);
+        let r2 = inv_vec([f(m[8]), f(m[9]), f(m[10])]);
+        let p = inv_vec([f(m[12]) - t0[0], f(m[13]) - t0[1], f(m[14]) - t0[2]]);
+        [[r0[0], r1[0], r2[0], p[0]], [r0[1], r1[1], r2[1], p[1]], [r0[2], r1[2], r2[2], p[2]], [0.0, 0.0, 0.0, 1.0]]
+    })
 }
 
 type UltVertex = ([f64; 3], [i32; 3], [i32; 2]);
@@ -438,18 +583,23 @@ fn ult_clip_bone(m: &Mtx, place: &[f64; 12], unit: f64, bone: &[f64; 12]) -> [f6
     cb
 }
 
-/// Maps DS `(ds_frame, ds_num_frames)` to a PS2 `GIM` frame in `0..=ps2_range`.
+/// Maps DS `(ds_frame, ds_num_frames)` to a PS2 `GIM` frame in `0..=ps2_range`, respecting `end_behavior` (У5.8).
 /// Static 2-frame DS idles (e.g. `M0101` vs 121-frame PS2 breathing) advance smoothly by `swaps` at 30 fps.
-fn ult_char_ps2_frame(ds_frame: f64, ds_num_frames: u16, cm_ds_frames: u16, ps2_range: u32, swaps: u64) -> f64 {
+fn ult_char_ps2_frame(ds_frame: f64, ds_num_frames: u16, cm_ds_frames: u16, ps2_range: u32, end_behavior: u16, swaps: u64) -> f64 {
     if ps2_range == 0 {
         return 0.0;
     }
+    let range = ps2_range as f64;
     let denom = if ds_num_frames > 0 { ds_num_frames } else { cm_ds_frames };
     if denom <= 2 && ps2_range > 4 {
-        ((swaps as f64) * 0.5) % (ps2_range as f64)
+        ((swaps as f64) * 0.5) % range
     } else if denom > 0 {
-        let u = (ds_frame / denom as f64).clamp(0.0, 1.0);
-        u * ps2_range as f64
+        let u = ds_frame / denom as f64;
+        if end_behavior == 1 {
+            (u * range).rem_euclid(range)
+        } else {
+            (u.clamp(0.0, 1.0)) * range
+        }
     } else {
         0.0
     }
@@ -802,6 +952,16 @@ pub(super) struct Gx {
     ult: Vec<Ult>,
     /// Paired PS2 character motions loaded under `SUNPETAL_ULT_ANIM` (У5.5): `ds_code -> CharMotion`.
     char_motions: std::collections::HashMap<String, sunpetal_data::ps2::gim::CharMotion>,
+    /// Pose backend mode (`SUNPETAL_ULT_ANIM_MODE`, У5.6).
+    char_anim_mode: CharAnimMode,
+    /// 60 fps sub-frame interpolation enabled (`SUNPETAL_ULT_ANIM_60FPS`, default true, У5.7).
+    char_interp_60fps: bool,
+    /// 12-frame `Synthesis` blend on `SETMOTION` enabled (`SUNPETAL_ULT_ANIM_BLEND`, default true, У5.8).
+    char_blend: bool,
+    /// Head rotation overlay mode (`SUNPETAL_ULT_HEAD_ROT`, default `Auto`, У5.10).
+    char_head_rot: CharHeadRotMode,
+    /// Per-character-instance animation trackers `(ult_idx, inst_idx)` for У5.7/У5.8.
+    char_trackers: std::collections::HashMap<(usize, usize), CharAnimTracker>,
     /// Whether the replacements are drawn (the graphics level "ultimate"); off, the DS models stay.
     pub(super) ult_on: bool,
     files: super::modelsrc::Files,
@@ -958,6 +1118,10 @@ impl Gx {
         g.swap = ModelSwap::from_env();
         g.ult = Ult::from_env();
         g.char_motions = load_char_motions();
+        g.char_anim_mode = CharAnimMode::from_env();
+        g.char_interp_60fps = !matches!(std::env::var("SUNPETAL_ULT_ANIM_60FPS").as_deref(), Ok("0" | "false"));
+        g.char_blend = !matches!(std::env::var("SUNPETAL_ULT_ANIM_BLEND").as_deref(), Ok("0" | "false"));
+        g.char_head_rot = CharHeadRotMode::from_env();
         #[cfg(feature = "debug-tools")]
         {
             g.trace = Trace::from_env();
@@ -981,6 +1145,11 @@ impl Gx {
             swap_mtime: None,
             ult: Vec::new(),
             char_motions: Default::default(),
+            char_anim_mode: CharAnimMode::Auto,
+            char_interp_60fps: true,
+            char_blend: true,
+            char_head_rot: CharHeadRotMode::Auto,
+            char_trackers: Default::default(),
             ult_on: true,
             files: Default::default(),
             ult_open: None,
@@ -1112,31 +1281,20 @@ impl Gx {
                 if self.ult_seen[i].anim.is_none() {
                     self.ult_seen[i].anim = anim;
                 }
-                #[cfg(feature = "debug-tools")]
                 if self.ult[u].is_char {
                     let mut snap = [IDENTITY; 21];
                     snap.copy_from_slice(&self.stk_pos[..21]);
-                    self.ult_seen[i].ds_bones = Some((self.mtx_proj, snap));
+                    self.ult_seen[i].ds_bones = Some((self.mtx_proj, self.root_mv(), snap));
                 }
                 i
             }
             None => {
-                #[cfg(feature = "debug-tools")]
                 let ds_bones = self.ult[u].is_char.then(|| {
                     let mut snap = [IDENTITY; 21];
                     snap.copy_from_slice(&self.stk_pos[..21]);
-                    (self.mtx_proj, snap)
+                    (self.mtx_proj, self.root_mv(), snap)
                 });
-                self.ult_seen.push(UltSeen {
-                    u,
-                    mesh,
-                    m,
-                    attr,
-                    polys: 0,
-                    anim,
-                    #[cfg(feature = "debug-tools")]
-                    ds_bones,
-                });
+                self.ult_seen.push(UltSeen { u, mesh, m, attr, polys: 0, anim, ds_bones });
                 self.ult_seen.len() - 1
             }
         }
@@ -1163,14 +1321,14 @@ impl Gx {
         self.clip_dirty = false;
     }
 
-    /// Clip matrix for DS character root (`world_root` in `stk_pos[0]`, or `Bip01_Pelvis` in `stk_pos[2]` when a
-    /// cutscene animation moves the skeleton away from `world_root` via root motion).
-    fn root_clip(&self) -> Mtx {
+    /// Model-view matrix for DS character root (`world_root` in `stk_pos[0]`, or upright `Bip01_Pelvis`
+    /// in `stk_pos[2]` when a cutscene animation moves the skeleton away from `world_root` via root motion).
+    fn root_mv(&self) -> Mtx {
         let s0 = self.stk_pos[0];
         let s2 = self.stk_pos[2];
         let dx = (s2[12] - s0[12]).abs();
         let dz = (s2[14] - s0[14]).abs();
-        let mv = if dx < 2048 && dz < 2048 {
+        if dx < 2048 && dz < 2048 {
             s0
         } else {
             // Cutscene root motion: reconstruct upright 0.1-scale root matrix from Bip01_Pelvis (`stk_pos[2]`).
@@ -1184,7 +1342,12 @@ impl Gx {
             let sc = scale.round() as i32;
             let ty = if (s2[13] - (s0[13] + 3686)).abs() > 2048 { s2[13] - 3686 } else { s0[13] };
             [lx.round() as i32, 0, lz.round() as i32, 0, 0, sc, 0, 0, fx.round() as i32, 0, fz.round() as i32, 0, s2[12], ty, s2[14], 0x1000]
-        };
+        }
+    }
+
+    /// Clip matrix for DS character root (`mtx_proj × root_mv()`).
+    fn root_clip(&self) -> Mtx {
+        let mv = self.root_mv();
         let mut c = self.mtx_proj;
         mult44(&mut c, &mv);
         c
@@ -1470,7 +1633,14 @@ impl Nds {
             let frame_fx = self.rd(9, anm, 4);
             let res_anm = self.rd(9, anm + 8, 4);
             let ds_num_frames = if (0x0200_0000..0x0240_0000).contains(&res_anm) { self.rd(9, res_anm + 4, 2) as u16 } else { 0 };
-            return Some(CharAnimState { code: format!("M{:04}", code), ds_frame: frame_fx as f64 / 4096.0, ds_num_frames });
+            let h0_step = self.rd(9, ch + 0x1E44, 4) as i32;
+            let h0_cur = self.rd(9, ch + 0x1E48, 4) as i32;
+            let h0_len = self.rd(9, ch + 0x1E4C, 4) as i32;
+            let h1_step = self.rd(9, ch + 0x1E54, 4) as i32;
+            let h1_cur = self.rd(9, ch + 0x1E58, 4) as i32;
+            let h1_len = self.rd(9, ch + 0x1E5C, 4) as i32;
+            let head_rot_active = h0_cur != 0 || h1_cur != 0 || h0_step < h0_len || h1_step < h1_len;
+            return Some(CharAnimState { code: format!("M{:04}", code), ds_frame: frame_fx as f64 / 4096.0, ds_num_frames, head_rot_ds: (h0_cur, h1_cur), head_rot_active });
         }
         None
     }
@@ -1506,7 +1676,7 @@ impl Nds {
         self.gx.files = files;
         let Some((u, mesh, (bmd_base, bmd_size))) = found else { return };
         let is_char = self.gx.ult[u].is_char;
-        let anim = if is_char && !self.gx.char_motions.is_empty() { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
+        let anim = if is_char { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
         let g = &mut self.gx;
         if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
             return;
@@ -1540,7 +1710,7 @@ impl Nds {
         self.gx.files = files;
         let Some((u, mesh, (bmd_base, bmd_size))) = found else { return };
         let is_char = self.gx.ult[u].is_char;
-        let anim = if is_char && !self.gx.char_motions.is_empty() { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
+        let anim = if is_char { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
         let g = &mut self.gx;
         if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
             return;
@@ -1570,14 +1740,7 @@ impl Nds {
             if g.ult[u].is_char {
                 // characters: every distinct root matrix seen in the frame is an instance (can appear multiple times)
                 for c in g.ult_seen.iter().filter(|c| c.u == u) {
-                    g.ult_at_r.push(UltAt {
-                        u,
-                        m: c.m,
-                        attr: c.attr,
-                        anim: c.anim.clone(),
-                        #[cfg(feature = "debug-tools")]
-                        ds_bones: c.ds_bones,
-                    });
+                    g.ult_at_r.push(UltAt { u, m: c.m, attr: c.attr, anim: c.anim.clone(), ds_bones: c.ds_bones });
                 }
                 continue;
             }
@@ -1586,14 +1749,7 @@ impl Nds {
             // (a named anchor's matrix holds even when all its polygons were clipped away)
             let best = g.ult_seen.iter().filter(|c| c.u == u && anchor.map_or(c.polys > 0, |a| a == c.mesh)).max_by_key(|c| c.polys);
             if let Some(c) = best {
-                area_at.push(UltAt {
-                    u,
-                    m: c.m,
-                    attr: c.attr,
-                    anim: None,
-                    #[cfg(feature = "debug-tools")]
-                    ds_bones: None,
-                });
+                area_at.push(UltAt { u, m: c.m, attr: c.attr, anim: None, ds_bones: None });
             }
         }
         let Gx { ult, ult_at_r, .. } = &mut *g;
@@ -1630,35 +1786,78 @@ impl Nds {
         std::mem::swap(&mut g.render, &mut g.build);
         g.unbounded = true;
         let pack = self.texpack.pack.clone();
+        let mut char_inst_counts: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
         for inst in at {
             let (u, m, attr) = (inst.u, inst.m, inst.attr);
             // opaque, both faces (the model may wind either way), the picture times the vertex colour
             self.gx.attr = (attr | 0xC0) & !(0x1F << 16 | 3 << 4) | 31 << 16;
             if self.gx.ult[u].is_char {
-                let (clip_bones, used_mot, ds_fr, ps2_fr) = {
-                    let ult = &self.gx.ult[u];
-                    let pose_info = inst.anim.as_ref().and_then(|st| {
-                        let cm = self.gx.char_motions.get(&st.code)?;
-                        let pfr = ult_char_ps2_frame(st.ds_frame, st.ds_num_frames, cm.ds_frames, cm.motion.range, swaps);
-                        let mats = sunpetal_data::ps2::pose::pose_spm2(&ult.bones, &cm.motion, pfr, true);
-                        Some((mats, st.code.clone(), st.ds_frame, pfr))
-                    });
-                    if let Some((mats, code, dfr, pfr)) = pose_info {
-                        let cbs: Vec<[f64; 16]> = mats
-                            .iter()
-                            .map(|w| {
-                                let b = [w[0][0], w[0][1], w[0][2], w[1][0], w[1][1], w[1][2], w[2][0], w[2][1], w[2][2], w[0][3], w[1][3], w[2][3]];
-                                ult_clip_bone(&m, &ult.place, ult.unit, &b)
-                            })
-                            .collect();
-                        (cbs, Some(code), dfr, pfr)
+                let inst_idx = {
+                    let e = char_inst_counts.entry(u).or_insert(0);
+                    let id = *e;
+                    *e += 1;
+                    id
+                };
+                let mode = self.gx.char_anim_mode;
+                let interp_60 = self.gx.char_interp_60fps;
+                let blend = self.gx.char_blend;
+                let head_rot_mode = self.gx.char_head_rot;
+                let ds_rel = inst.ds_bones.map(|(_, root_mv, ds_stk)| ds_bones_relative(&root_mv, &ds_stk));
+                let (mut mats, used_path, used_mot, ds_fr, ps2_fr) = {
+                    let try_gim = (mode != CharAnimMode::DsBones)
+                        .then(|| {
+                            let st = inst.anim.as_ref()?;
+                            let cm = self.gx.char_motions.get(&st.code)?;
+                            let tracker = self.gx.char_trackers.entry((u, inst_idx)).or_default();
+                            let eff_ds = tracker.step(&st.code, st.ds_frame, st.ds_num_frames, interp_60, blend);
+                            let eb = sunpetal_data::ps2::pose::end_behavior(&cm.motion);
+                            let add_rot = (sunpetal_data::ps2::pose::start_behavior(&cm.motion) & 2) != 0;
+                            let pfr = ult_char_ps2_frame(eff_ds, st.ds_num_frames, cm.ds_frames, cm.motion.range, eb, swaps);
+                            let joints = sunpetal_data::ps2::pose::joints_from_spm2(&self.gx.ult[u].bones);
+                            let raw_keys = sunpetal_data::ps2::pose::sample_ex(&joints, &cm.motion, pfr, true, add_rot);
+                            let keys = tracker.blend_keys(raw_keys);
+                            let mats = sunpetal_data::ps2::pose::world_spm2(&self.gx.ult[u].bones, &keys);
+                            Some((mats, "gim", Some(st.code.clone()), eff_ds, pfr))
+                        })
+                        .flatten();
+                    let try_ds = (try_gim.is_none() && mode != CharAnimMode::Gim)
+                        .then(|| {
+                            let rel = ds_rel.as_ref()?;
+                            let mats = sunpetal_data::ps2::pose::retarget_ds_bones(&self.gx.ult[u].bones, rel)?;
+                            let (mot, dfr) = inst.anim.as_ref().map_or((None, 0.0), |st| (Some(st.code.clone()), st.ds_frame));
+                            Some((mats, "ds-bones", mot, dfr, 0.0))
+                        })
+                        .flatten();
+                    if let Some(res) = try_gim.or(try_ds) {
+                        res
                     } else {
-                        let cbs: Vec<[f64; 16]> = ult.rest_bones.iter().map(|b| ult_clip_bone(&m, &ult.place, ult.unit, b)).collect();
-                        (cbs, None, 0.0, 0.0)
+                        let rest_mats: Vec<sunpetal_data::ps2::pose::Mat> = self.gx.ult[u]
+                            .rest_bones
+                            .iter()
+                            .map(|b| [[b[0], b[1], b[2], b[9]], [b[3], b[4], b[5], b[10]], [b[6], b[7], b[8], b[11]], [0.0, 0.0, 0.0, 1.0]])
+                            .collect();
+                        (rest_mats, "rest", None, 0.0, 0.0)
                     }
                 };
+                let head_rot_ds = inst.anim.as_ref().map_or((0, 0), |st| st.head_rot_ds);
+                let want_head = match head_rot_mode {
+                    CharHeadRotMode::Off => false,
+                    CharHeadRotMode::Always => true,
+                    CharHeadRotMode::Auto => inst.anim.as_ref().is_some_and(|st| st.head_rot_active),
+                };
+                let head_rot_applied =
+                    if want_head { ds_rel.as_ref().is_some_and(|rel| sunpetal_data::ps2::pose::apply_ds_head_rot(&self.gx.ult[u].bones, &mut mats, &rel[8])) } else { false };
+                let clip_bones: Vec<[f64; 16]> = {
+                    let ult = &self.gx.ult[u];
+                    mats.iter()
+                        .map(|w| {
+                            let b = [w[0][0], w[0][1], w[0][2], w[1][0], w[1][1], w[1][2], w[2][0], w[2][1], w[2][2], w[0][3], w[1][3], w[2][3]];
+                            ult_clip_bone(&m, &ult.place, ult.unit, &b)
+                        })
+                        .collect()
+                };
                 #[cfg(feature = "debug-tools")]
-                if let Some((ds_proj, ds_stk)) = inst.ds_bones {
+                if let Some((ds_proj, _, ds_stk)) = inst.ds_bones {
                     let project = |cx: f64, cy: f64, cw: f64| -> [f64; 2] {
                         let w = if cw.abs() > 1e-6 { cw } else { 1.0 };
                         let vw = (vp[2] - vp[0] + 1) as f64;
@@ -1681,17 +1880,22 @@ impl Nds {
                             joints.push((name, ds_pt(ds_slot), project(cb[12], cb[13], cb[15])));
                         }
                     }
+                    let head_angle_err_deg = ds_rel.as_ref().and_then(|rel| sunpetal_data::ps2::pose::head_angle_diff_deg(&self.gx.ult[u].bones, &mats, &rel[8]));
                     self.gx.last_char_bones.push(CharBonesSample {
                         model: self.gx.ult[u].model.clone(),
+                        path: used_path,
                         motion: used_mot,
                         ds_frame: ds_fr,
                         ps2_frame: ps2_fr,
                         height_px,
                         joints,
+                        head_rot_ds,
+                        head_rot_applied,
+                        head_angle_err_deg,
                     });
                 }
                 #[cfg(not(feature = "debug-tools"))]
-                let _ = (used_mot, ds_fr, ps2_fr);
+                let _ = (used_path, used_mot, ds_fr, ps2_fr, head_rot_ds, head_rot_applied);
                 let parts = std::mem::take(&mut self.gx.ult[u].parts);
                 for part in &parts {
                     self.gx.attr = self.gx.attr & !(0x1F << 16) | part.alpha << 16;
@@ -2433,7 +2637,7 @@ impl Nds {
                 continue;
             };
             let is_char = self.gx.ult[u].is_char;
-            let anim = if is_char && !self.gx.char_motions.is_empty() { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
+            let anim = if is_char { self.resolve_char_anim(bmd_base, bmd_size) } else { None };
             let g = &mut self.gx;
             if g.ult[u].only_mesh && g.ult[u].anchor != Some(mesh) {
                 continue;
@@ -2998,12 +3202,90 @@ mod ult_tests {
     #[test]
     fn ult_char_ps2_frame_maps_walk_and_idle() {
         // M0102 walk: 30 DS frames -> 60 PS2 frames
-        assert!((super::ult_char_ps2_frame(0.0, 30, 30, 60, 0) - 0.0).abs() < 1e-9);
-        assert!((super::ult_char_ps2_frame(15.0, 30, 30, 60, 0) - 30.0).abs() < 1e-9);
-        assert!((super::ult_char_ps2_frame(30.0, 30, 30, 60, 0) - 60.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(0.0, 30, 30, 60, 0, 0) - 0.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(15.0, 30, 30, 60, 0, 0) - 30.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(30.0, 30, 30, 60, 0, 0) - 60.0).abs() < 1e-9);
+        // Loop end_behavior=1 wraps smoothly past the end
+        assert!((super::ult_char_ps2_frame(30.5, 30, 30, 60, 1, 0) - 1.0).abs() < 1e-9);
         // M0101 idle: 2 DS frames -> 121 PS2 frames advances smoothly at 30 fps from swaps
-        assert!((super::ult_char_ps2_frame(2.0, 2, 2, 120, 40) - 20.0).abs() < 1e-9);
-        assert!((super::ult_char_ps2_frame(2.0, 2, 2, 120, 260) - 10.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(2.0, 2, 2, 120, 1, 40) - 20.0).abs() < 1e-9);
+        assert!((super::ult_char_ps2_frame(2.0, 2, 2, 120, 1, 260) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ds_bones_relative_recovers_root_space_coordinates() {
+        let root_mv: super::Mtx = [410, 0, 0, 0, 0, 410, 0, 0, 0, 0, 410, 0, 4096, 0, -8192, 4096];
+        let mut stk = [super::IDENTITY; 21];
+        stk[0] = root_mv;
+        // Pelvis at local (0, 9.0, 0) under 0.1-scale root_mv -> view offset (0, 0.9, 0) ≈ (0, 3690, 0)
+        stk[2] = [0, 410, 0, 0, 410, 0, 0, 0, 0, 0, -410, 0, 4096, 3690, -8192, 4096];
+        let rel = super::ds_bones_relative(&root_mv, &stk);
+        assert!((rel[2][0][3] - 0.0).abs() < 1e-6);
+        assert!((rel[2][1][3] - 9.0).abs() < 1e-6);
+        assert!((rel[2][2][3] - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn char_anim_tracker_interpolates_60fps_without_velocity_spikes() {
+        // Simulated 30 fps DS animation (ds_frame increments by 1 every 2 VBlanks): 0,0, 1,1, 2,2, ..., 10,10
+        let ds_seq: Vec<f64> = (0..20).map(|v| (v / 2) as f64).collect();
+        let mut tr_on = super::CharAnimTracker::default();
+        let mut tr_off = super::CharAnimTracker::default();
+        let f_on: Vec<f64> = ds_seq.iter().map(|&f| tr_on.step("M0102", f, 30, true, true)).collect();
+        let f_off: Vec<f64> = ds_seq.iter().map(|&f| tr_off.step("M0102", f, 30, false, true)).collect();
+        // After warm-up (index >= 2), 60 fps interpolated frames have zero second difference (constant velocity 0.5/VBlank),
+        // whereas uninterpolated 30 fps has alternating +1 / -1 second differences every VBlank.
+        let max_d2 = |xs: &[f64]| xs.windows(3).map(|w| ((w[2] - w[1]) - (w[1] - w[0])).abs()).fold(0.0f64, f64::max);
+        assert!(max_d2(&f_on[2..]) < 1e-9, "60 fps interp must eliminate step spikes: {f_on:?}");
+        assert!(max_d2(&f_off[2..]) > 0.9, "uninterpolated 30 fps has 1.0 frame spikes");
+    }
+
+    #[test]
+    fn char_anim_tracker_blends_motion_switch_over_12_frames() {
+        let mut tr = super::CharAnimTracker::default();
+        let pose_a = vec![[0.0, 9.0, 0.0, 0.0, 0.0, 0.0]; 2];
+        let pose_b = vec![[0.0, 9.0, 0.0, 1.2, 0.0, 0.0]; 2];
+        // Playing M0101 at pose_a
+        tr.step("M0101", 0.0, 2, true, true);
+        let k0 = tr.blend_keys(pose_a.clone());
+        assert_eq!(k0, pose_a);
+        // Switch SETMOTION -> M0102 at pose_b: over 24 VBlanks (12 frames at 30 fps), max per-VBlank jump is 1.2 / 24 = 0.05 rad
+        let mut prev = k0;
+        let mut max_step = 0.0f64;
+        for v in 0..26 {
+            tr.step("M0102", (v / 2) as f64, 30, true, true);
+            let cur = tr.blend_keys(pose_b.clone());
+            max_step = max_step.max((cur[0][3] - prev[0][3]).abs());
+            prev = cur;
+        }
+        assert!(max_step <= 0.055, "motion switch must blend smoothly without discontinuity, max_step={max_step}");
+        assert!((prev[0][3] - 1.2).abs() < 1e-9, "blend must converge to target pose");
+    }
+
+    #[test]
+    fn ds_bones_relative_and_head_overlay_track_rothead_within_2_deg() {
+        let mut root_mv = super::IDENTITY;
+        root_mv[0] = 410; // ~0.1 scale (world_root)
+        root_mv[5] = 410;
+        root_mv[10] = 410;
+        root_mv[12] = 4096 * 3;
+        let mut stk = [root_mv; 21];
+        // DS Bip01_Head (slot 8) rotated by yaw +40 deg around Y in root space, scaled by 0.1.
+        let (s, c) = 40.0f64.to_radians().sin_cos();
+        let s4 = |v: f64| (v * 410.0).round() as i32;
+        // Biped rest columns [0,1,0], [1,0,0], [0,0,-1] rotated by Ry(40°):
+        // col0 = [0, 1, 0], col1 = [c, 0, -s], col2 = [-s, 0, -c]
+        stk[8] = [s4(0.0), s4(1.0), s4(0.0), 0, s4(c), s4(0.0), s4(-s), 0, s4(-s), s4(0.0), s4(-c), 0, root_mv[12], root_mv[13] + s4(15.0), root_mv[14], 4096];
+        let rel = super::ds_bones_relative(&root_mv, &stk);
+        let b = |parent: Option<u16>, standard: Option<u16>, pos: [f32; 3]| sunpetal_data::spm2::Bone { parent, standard, ds: None, rest: [pos[0], pos[1], pos[2], 0.0, 0.0, 0.0] };
+        let bones = [b(None, Some(0), [0.0, 9.0, 0.0]), b(Some(0), Some(1), [0.0, 2.0, 0.0]), b(Some(1), Some(2), [0.0, 4.0, 0.0])];
+        let rest_k: Vec<sunpetal_data::ps2::pose::Key> = bones.iter().map(|x| x.rest.map(f64::from)).collect();
+        let mut mats = sunpetal_data::ps2::pose::world_spm2(&bones, &rest_k);
+        let err_before = sunpetal_data::ps2::pose::head_angle_diff_deg(&bones, &mats, &rel[8]).unwrap();
+        assert!((err_before - 40.0).abs() < 0.5, "expected ~40 deg before overlay, got {err_before}");
+        assert!(sunpetal_data::ps2::pose::apply_ds_head_rot(&bones, &mut mats, &rel[8]));
+        let err_after = sunpetal_data::ps2::pose::head_angle_diff_deg(&bones, &mats, &rel[8]).unwrap();
+        assert!(err_after < 0.1, "expected < 0.1 deg after overlay (KT <= 2 deg), got {err_after}");
     }
 
     #[test]
