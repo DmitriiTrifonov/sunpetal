@@ -449,12 +449,26 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
                 .into_iter()
                 .map(|c| {
                     let joints: Vec<Value> = c.joints.into_iter().map(|(name, ds, ps2)| json!({"name": name, "ds": ds, "ps2": ps2})).collect();
+                    let equips: Vec<Value> = c
+                        .equips
+                        .into_iter()
+                        .map(|e| {
+                            json!({
+                                "item_id": e.item_id, "slot": e.slot, "ds_node": e.ds_node, "ps2_std": e.ps2_std,
+                                "is_ps2_item": e.is_ps2_item, "attached": e.attached,
+                                "dist_before_cm": e.dist_before_cm, "dist_after_cm": e.dist_after_cm
+                            })
+                        })
+                        .collect();
                     json!({
                         "model": c.model, "path": c.path, "motion": c.motion, "ds_frame": c.ds_frame,
                         "ps2_frame": c.ps2_frame, "height_px": c.height_px, "joints": joints,
                         "head_rot": [c.head_rot_ds.0, c.head_rot_ds.1],
                         "head_rot_applied": c.head_rot_applied,
-                        "head_err_deg": c.head_angle_err_deg
+                        "head_err_deg": c.head_angle_err_deg,
+                        "equips": equips,
+                        "shadow_dist_cm": c.shadow_dist_cm,
+                        "shadow_count": c.shadow_count
                     })
                 })
                 .collect();

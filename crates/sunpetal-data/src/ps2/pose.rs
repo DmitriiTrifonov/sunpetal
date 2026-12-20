@@ -220,6 +220,35 @@ pub const DS_TO_PS2_STD: [(u16, usize); 15] = [
     (16, 6),  // Bip01_L_Foot -> l_foot
 ];
 
+/// Maps any DS humanoid skeleton node index (`0..21`, e.g. `SETEQUIP` attach node at `ch+0x900`) to its
+/// PS2 `StandardJointNo` using `data/ult/bones.toml` (У5.2/У5.11).
+pub fn ds_node_to_ps2_std(ds_node: usize) -> Option<u16> {
+    match ds_node {
+        1 | 2 => Some(0),      // Bip01 / Bip01_Pelvis -> pelvis
+        3 | 9 | 13 => Some(1), // Bip01_Spine / clavicles -> spine
+        7 | 8 => Some(2),      // Bip01_Neck / Bip01_Head -> head
+        14 => Some(3),         // Bip01_R_UpperArm
+        15 => Some(4),         // Bip01_R_Forearm
+        16 => Some(5),         // Bip01_R_Hand
+        10 => Some(7),         // Bip01_L_UpperArm
+        11 => Some(8),         // Bip01_L_Forearm
+        12 => Some(9),         // Bip01_L_Hand
+        17 => Some(11),        // Bip01_R_Thigh
+        18 => Some(12),        // Bip01_R_Calf
+        19 => Some(13),        // Bip01_R_Foot
+        4 => Some(14),         // Bip01_L_Thigh
+        5 => Some(15),         // Bip01_L_Calf
+        6 => Some(16),         // Bip01_L_Foot
+        _ => None,
+    }
+}
+
+/// Finds the PS2 `SPM2` bone index corresponding to DS attachment node `ds_node` (У5.11).
+pub fn attach_bone_index(bones: &[crate::spm2::Bone], ds_node: usize) -> Option<usize> {
+    let std = ds_node_to_ps2_std(ds_node)?;
+    bones.iter().position(|b| b.standard == Some(std))
+}
+
 type Mat3 = [[f64; 3]; 3];
 type Vec3 = [f64; 3];
 
@@ -695,5 +724,19 @@ mod tests {
         for a in 0..3 {
             assert!((child_off[a] - want_off[a]).abs() < 1e-9, "child axis {a}: got {} want {}", child_off[a], want_off[a]);
         }
+    }
+
+    #[test]
+    fn ds_node_to_ps2_std_maps_hand_and_head_attachment_nodes() {
+        let b = |standard: Option<u16>| crate::spm2::Bone { parent: None, standard, ds: None, rest: [0.0; 6] };
+        let bones = vec![b(Some(0)), b(Some(2)), b(Some(5)), b(Some(9))];
+        assert_eq!(ds_node_to_ps2_std(16), Some(5)); // Bip01_R_Hand -> r_hand
+        assert_eq!(ds_node_to_ps2_std(12), Some(9)); // Bip01_L_Hand -> l_hand
+        assert_eq!(ds_node_to_ps2_std(8), Some(2)); // Bip01_Head -> head
+        assert_eq!(ds_node_to_ps2_std(0), None); // world_root
+        assert_eq!(attach_bone_index(&bones, 16), Some(2));
+        assert_eq!(attach_bone_index(&bones, 12), Some(3));
+        assert_eq!(attach_bone_index(&bones, 7), Some(1)); // Bip01_Neck -> head
+        assert_eq!(attach_bone_index(&bones, 20), None);
     }
 }
