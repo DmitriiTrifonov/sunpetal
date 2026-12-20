@@ -474,6 +474,23 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
                 .collect();
             done(json!({"chars": rows}))
         }
+        "scenebones" => {
+            // Active scene/vehicle bone poses from `nativeroom` (КТ У5.14).
+            if w.first() == Some(&"draw") {
+                sunpetal_runtime::nds::set_draw(true);
+                let r = s.run(1);
+                sunpetal_runtime::nds::set_draw(false);
+                r?;
+            }
+            let events: Vec<Value> = sunpetal_runtime::nativeroom::scene_samples()
+                .into_iter()
+                .map(|ev| {
+                    let bones: Vec<Value> = ev.bones.into_iter().map(|b| json!({"bone": b.bone, "pos": b.pos, "rot": b.rot})).collect();
+                    json!({"model": ev.model, "scene": ev.scene, "stage": ev.stage, "frame": ev.frame, "bones": bones})
+                })
+                .collect();
+            done(json!({"events": events}))
+        }
         "poke" => {
             let addr = address(w.first().ok_or("poke ADDR VALUE")?)?;
             let value: u32 = number(w.get(1), "VALUE", None)?;

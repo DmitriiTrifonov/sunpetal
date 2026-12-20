@@ -157,8 +157,8 @@ fn run() -> Result<(), String> {
         let events = tools.join("..").join("data").join("ult").join("room_events.json");
         if let Ok(text) = std::fs::read_to_string(&events) {
             let table = sunpetal_data::ps2::roomevent::parse(&text)?;
-            let motions = sunpetal_data::ps2::roomevent::collect_motions(&table, export)?;
-            let bytes = sunpetal_data::ps2::roomevent::pack_motions(&motions);
+            let motions = sunpetal_data::ps2::roomevent::collect_motions_multi(&table, export)?;
+            let bytes = sunpetal_data::ps2::roomevent::pack_motions_multi(&motions);
             say(&format!("  {} room motions, {} bytes", motions.len(), bytes.len()));
             c.add(sunpetal_data::ps2::roomevent::TAG, bytes);
         }

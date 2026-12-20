@@ -558,14 +558,40 @@ pub(super) const ULT_PAL: u32 = 0x8000_0000;
 /// The format of a PS2 picture's key in a texture pack: `128x128_200_<picture hash>_<palette hash>.png`.
 pub(super) const ULT_FMT: u8 = 200;
 
+/// All bones of `bones` that are in `roots` or descend from any bone in `roots` (У5.14: moving a vehicle body
+/// also keeps its child wheels/doors/steering dynamic instead of baking them statically).
+fn ult_animated_closure(bones: &[sunpetal_data::spm2::Bone], roots: &[u16]) -> Vec<u16> {
+    if roots.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for i in 0..bones.len() {
+        let mut cur = Some(i);
+        let mut hops = 0usize;
+        while let Some(idx) = cur {
+            if roots.contains(&(idx as u16)) {
+                out.push(i as u16);
+                break;
+            }
+            hops += 1;
+            if hops > bones.len() {
+                break;
+            }
+            cur = bones.get(idx).and_then(|b| b.parent).map(|p| p as usize).filter(|&p| p < bones.len() && p != idx);
+        }
+    }
+    out
+}
+
 /// The bones' matrices in the model's space at rest (rows x, y, z of three, then the place): a bone is
 /// T · Ry · Rz · Rx under its parent.
 fn ult_bones(bones: &[sunpetal_data::spm2::Bone]) -> Vec<[f64; 12]> {
-    (0..bones.len()).map(|i| ult_bone_world(bones, i, None)).collect()
+    ult_bones_with_poses(bones, &std::collections::HashMap::new())
 }
 
-/// The matrix of bone `i`, with bone `with.0` in the pose `with.1` instead of its rest.
-fn ult_bone_world(bones: &[sunpetal_data::spm2::Bone], i: usize, with: Option<(usize, [f32; 6])>) -> [f64; 12] {
+/// World matrices of all `bones` with simultaneous pose overrides from `poses` (У5.14: composes parent + child
+/// rotations across the whole hierarchy, e.g. car body -> wheels/doors/steering).
+fn ult_bones_with_poses(bones: &[sunpetal_data::spm2::Bone], poses: &std::collections::HashMap<u16, [f32; 6]>) -> Vec<[f64; 12]> {
     fn local(r: &[f32; 6]) -> [f64; 12] {
         let (sx, cx) = (r[3] as f64).sin_cos();
         let (sy, cy) = (r[4] as f64).sin_cos();
@@ -596,15 +622,21 @@ fn ult_bone_world(bones: &[sunpetal_data::spm2::Bone], i: usize, with: Option<(u
         }
         o
     }
-    let rest = match with {
-        Some((b, p)) if b == i => p,
-        _ => bones[i].rest,
-    };
-    let l = local(&rest);
-    match bones[i].parent {
-        Some(p) if (p as usize) < bones.len() && p as usize != i => mul(&ult_bone_world(bones, p as usize, with), &l),
-        _ => l,
+    fn get(bones: &[sunpetal_data::spm2::Bone], poses: &std::collections::HashMap<u16, [f32; 6]>, i: usize, cache: &mut [Option<[f64; 12]>], depth: usize) -> [f64; 12] {
+        if let Some(m) = cache[i] {
+            return m;
+        }
+        let rest = poses.get(&(i as u16)).copied().unwrap_or(bones[i].rest);
+        let l = local(&rest);
+        let m = match bones[i].parent {
+            Some(p) if (p as usize) < bones.len() && (p as usize) != i && depth < bones.len() => mul(&get(bones, poses, p as usize, cache, depth + 1), &l),
+            _ => l,
+        };
+        cache[i] = Some(m);
+        m
     }
+    let mut cache = vec![None; bones.len()];
+    (0..bones.len()).map(|i| get(bones, poses, i, &mut cache, 0)).collect()
 }
 
 /// A point through a matrix of `ult_bones`' layout.
@@ -695,7 +727,7 @@ impl Ult {
     fn new(m: &sunpetal_data::spm2::Model, pictures: &mut u32, is_char: bool, is_item: bool) -> Option<Ult> {
         let b = m.bind.as_ref()?;
         let bones = ult_bones(&m.bones);
-        let moved = crate::nativeroom::animated_bones(&b.model);
+        let moved = ult_animated_closure(&m.bones, &crate::nativeroom::animated_bones(&b.model));
         // the binding's rows are the DS axes' (x, y, z of three), then the shift
         let place: [f64; 12] = std::array::from_fn(|i| b.place[i] as f64);
         let vert = |i: u32| {
@@ -2255,17 +2287,20 @@ impl Nds {
                 continue;
             }
             let parts = std::mem::take(&mut self.gx.ult[u].parts);
+            let scene_world = if parts.iter().any(|p| p.bone.is_some()) {
+                let u_ref = &self.gx.ult[u];
+                let poses = crate::nativeroom::model_poses(&u_ref.model);
+                Some((ult_bones_with_poses(&u_ref.bones, &poses), u_ref.place, u_ref.unit))
+            } else {
+                None
+            };
             for part in &parts {
                 self.gx.attr = self.gx.attr & !(0x1F << 16) | part.alpha << 16;
                 // a picture the pack does not have: the vertices' colours alone
                 let has = part.key.is_some_and(|k| pack.get(&k).is_some());
                 (self.gx.tex_param, self.gx.pltt_base) = if has { (part.tex, part.pal) } else { (0, 0) };
-                // an event's bone: its pose of the moment (its rest while no event holds it), then the binding
-                let moved = part.bone.map(|b| {
-                    let u = &self.gx.ult[u];
-                    let pose = crate::nativeroom::pose(&u.model, b);
-                    ((ult_bone_world(&u.bones, b as usize, pose.map(|p| (b as usize, p)))), u.place, u.unit)
-                });
+                // an event's bone (or descendant of one): composed world matrix from all active poses (У5.14)
+                let moved = part.bone.and_then(|b| scene_world.as_ref().and_then(|(ws, place, unit)| ws.get(b as usize).map(|w| (*w, *place, *unit))));
                 for t in &part.tris {
                     let v = t.map(|(q, c, uv)| {
                         let q = match &moved {
@@ -3310,7 +3345,7 @@ impl Nds {
         let ult = &self.gx.ult;
         #[cfg(feature = "debug-tools")]
         if !ult.is_empty() {
-            crate::nativeroom::frame(|model, bone| ult.iter().find(|u| u.model == model).and_then(|u| u.bones.get(bone as usize)).map(|b| [b.rest[0], b.rest[1], b.rest[2]]));
+            crate::nativeroom::frame(|model| ult.iter().find(|u| u.model == model).map(|u| u.bones.as_slice()));
         }
         if !self.gx.swap_pending {
             return;
@@ -3602,6 +3637,33 @@ mod ult_tests {
         assert!((rel[2][0][3] - 0.0).abs() < 1e-6);
         assert!((rel[2][1][3] - 9.0).abs() < 1e-6);
         assert!((rel[2][2][3] - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn animated_bone_closure_includes_descendants() {
+        let mk = |parent: Option<u16>| sunpetal_data::spm2::Bone { parent, standard: None, ds: None, rest: [0.0; 6] };
+        // 0 = room, 1 = car body, 2 = wheel FL (child of 1), 3 = rim (child of 2), 4 = unrelated lamp (child of 0)
+        let bones = vec![mk(None), mk(Some(0)), mk(Some(1)), mk(Some(2)), mk(Some(0))];
+        assert_eq!(super::ult_animated_closure(&bones, &[1]), vec![1, 2, 3]);
+        assert_eq!(super::ult_animated_closure(&bones, &[2]), vec![2, 3]);
+        assert!(super::ult_animated_closure(&bones, &[]).is_empty());
+    }
+
+    #[test]
+    fn ult_bones_with_poses_composes_parent_and_child_rotations() {
+        let mk = |parent: Option<u16>, rest: [f32; 6]| sunpetal_data::spm2::Bone { parent, standard: None, ds: None, rest };
+        // Body at origin, wheel at local (0, 0, 10)
+        let bones = vec![mk(None, [0.0; 6]), mk(Some(0), [0.0, 0.0, 10.0, 0.0, 0.0, 0.0])];
+        let mut poses = std::collections::HashMap::new();
+        // Body translates +50 along Z; wheel rotates +pi/2 around X
+        poses.insert(0u16, [0.0, 0.0, 50.0, 0.0, 0.0, 0.0]);
+        poses.insert(1u16, [0.0, 0.0, 10.0, std::f32::consts::FRAC_PI_2, 0.0, 0.0]);
+        let mats = super::ult_bones_with_poses(&bones, &poses);
+        // Wheel origin = (0, 0, 60); point (0, 1, 0) on wheel rotates around X by +pi/2 -> (0, 0, 1) -> world (0, 0, 61)
+        let pt = super::ult_point(&mats[1], [0.0, 1.0, 0.0]);
+        assert!(pt[0].abs() < 1e-6);
+        assert!(pt[1].abs() < 1e-6);
+        assert!((pt[2] - 61.0).abs() < 1e-5);
     }
 
     #[test]
