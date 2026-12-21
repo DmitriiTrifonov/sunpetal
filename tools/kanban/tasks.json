@@ -2911,7 +2911,7 @@
   {
    "id": "K-250",
    "t": "Забрать из SMB бэкап и разложить нужные файлы в sunpetal-ee (out/export/v1, out/y85) и roms",
-   "col": "backlog",
+   "col": "done",
    "r": 9.0,
    "i": 2.0,
    "c": 0.8,
