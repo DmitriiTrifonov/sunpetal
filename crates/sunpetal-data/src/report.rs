@@ -32,6 +32,7 @@ pub fn report(path: &Path) -> Result<String, String> {
                     b"ANIM" => "PS2 motions",
                     b"CTLG" => "the resource catalog",
                     b"AUDI" => "PS2 audio",
+                    b"MOVI" => "PS2 movies",
                     _ => "(a part this program does not know)",
                 };
                 o += &format!("  {}  {:>9}  CRC-32 {:08X}  {}\n", String::from_utf8_lossy(&p.tag), size(p.len), p.crc, what);
@@ -78,6 +79,10 @@ pub fn report(path: &Path) -> Result<String, String> {
         let (opus, pcm) = ar.index.counts();
         o += &format!("audio: {} tracks ({} Opus, {} PCM, {})\n", ar.index.entries.len(), opus, pcm, size(ar.index.total_payload_bytes()));
     }
+    if let Some(vr) = crate::video::VideoReader::open_container(path)? {
+        let desc: Vec<String> = vr.index.entries.iter().map(|e| format!("{} {}x{} {} {}f", e.id, e.width, e.height, e.video_codec.name(), e.frame_count)).collect();
+        o += &format!("movies: {} ({}, {})\n", vr.index.entries.len(), desc.join(", "), size(vr.index.total_payload_bytes()));
+    }
     for s in c.all(b"TEXS") {
         match s.data.get(..4) {
             Some(n) => o += &format!("textures: {} pictures\n", u32::from_le_bytes(n.try_into().unwrap())),
@@ -117,6 +122,22 @@ mod tests {
             }],
         };
         c.add(crate::audio::TAG, aud.encode().unwrap());
+        let mov = crate::video::VideoPack {
+            entries: vec![crate::video::Entry {
+                id: "movie00".into(),
+                video_codec: crate::video::VideoCodec::Av1,
+                width: 720,
+                height: 398,
+                sar_num: 8,
+                sar_den: 9,
+                fps_num: 30_000,
+                fps_den: 1_001,
+                frame_count: 5940,
+                video: b"DKIF_test".to_vec(),
+                audio: None,
+            }],
+        };
+        c.add(crate::video::TAG, mov.encode().unwrap());
         c.set_rom(*b"YHNP", 0x1234_ABCD);
         let dir = std::env::temp_dir().join(format!("sunpetal-report-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -132,7 +153,8 @@ mod tests {
                 && r.contains("motions: 0 motions")
                 && r.contains("textures: 0 pictures")
                 && r.contains("catalog: 1 ids (pic2d 1)")
-                && r.contains("audio: 1 tracks (1 Opus, 0 PCM"),
+                && r.contains("audio: 1 tracks (1 Opus, 0 PCM")
+                && r.contains("movies: 1 (movie00 720x398 AV1 5940f"),
             "{}",
             r
         );

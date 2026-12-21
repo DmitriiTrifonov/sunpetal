@@ -20,3 +20,4 @@ pub mod script;
 pub mod spm2;
 pub mod tools;
 pub mod translate;
+pub mod video;

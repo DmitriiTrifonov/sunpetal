@@ -29,11 +29,14 @@
 //!
 //! The index sits at the front so the runtime can inspect all tracks and stream/read one track
 //! from `sunpetal.data` on demand without loading the entire section into RAM.
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+
+use crate::ps2::iso::Iso;
+use crate::ps2::{lf, pcm, vab};
 
 pub const TAG: &[u8; 4] = b"AUDI";
 pub const MAGIC: &[u8; 4] = b"AUDI";
@@ -453,6 +456,131 @@ pub fn encode_ogg_opus_via_ffmpeg(samples: &[i16], sample_rate: u32, channels: u
     Ok(output.stdout)
 }
 
+/// Unique PS2 BGM track identifiers (`"pcm0:21"`, etc.) parsed from `data/ult/audio_map.tsv`.
+pub fn parse_audio_map_tracks(tsv: &str) -> Result<Vec<String>, String> {
+    let mut seen = BTreeSet::new();
+    for (idx, raw) in tsv.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 2 {
+            return Err(format!("audio_map.tsv line {}: expected 2 columns", idx + 1));
+        }
+        seen.insert(cols[1].trim().to_string());
+    }
+    Ok(seen.into_iter().collect())
+}
+
+/// One PS2 SE tone reference parsed from `data/ult/se_map.tsv`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeMapTone {
+    pub ps2_se: i32,
+    pub vab_bank: usize,
+    pub prog: usize,
+    pub note: u8,
+}
+
+/// Unique PS2 SE tones (`ps2_se` deduplicated) parsed from `data/ult/se_map.tsv`.
+pub fn parse_se_map_tones(tsv: &str) -> Result<Vec<SeMapTone>, String> {
+    let mut by_se: BTreeMap<i32, SeMapTone> = BTreeMap::new();
+    for (idx, raw) in tsv.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 5 {
+            return Err(format!("se_map.tsv line {}: expected >= 5 columns", idx + 1));
+        }
+        let ps2_se: i32 = cols[1].parse().map_err(|_| format!("se_map.tsv line {}: bad ps2_se", idx + 1))?;
+        let vab_bank: usize = cols[2].parse().map_err(|_| format!("se_map.tsv line {}: bad vab_bank", idx + 1))?;
+        let prog: usize = cols[3].parse().map_err(|_| format!("se_map.tsv line {}: bad prog", idx + 1))?;
+        let note: u8 = cols[4].parse().map_err(|_| format!("se_map.tsv line {}: bad note", idx + 1))?;
+        by_se.entry(ps2_se).or_insert(SeMapTone { ps2_se, vab_bank, prog, note });
+    }
+    Ok(by_se.into_values().collect())
+}
+
+/// Builds an `AUDI` section from a PS2 ISO using `audio_map.tsv` (BGM PCM -> Ogg Opus) and
+/// `se_map.tsv` (SE VAB -> Pcm16). If `include_bgm` is false (e.g. `ffmpeg` missing), only SE
+/// tracks are packed.
+pub fn build_audio_pack_from_iso<R: Read + Seek>(iso: &mut Iso<R>, audio_map_tsv: &str, se_map_tsv: &str, include_bgm: bool, bgm_bitrate_kbps: u32) -> Result<AudioPack, String> {
+    let mut entries = Vec::new();
+    if include_bgm {
+        let tracks = parse_audio_map_tracks(audio_map_tsv)?;
+        let mut pcm_tables: [Option<Vec<pcm::Track>>; 3] = [None, None, None];
+        for track_id in tracks {
+            let Some((bank_str, idx_str)) = track_id.split_once(':') else {
+                continue;
+            };
+            let bank: usize = match bank_str {
+                "pcm0" => 0,
+                "pcm1" => 1,
+                "pcm2" => 2,
+                _ => continue,
+            };
+            let idx: usize = idx_str.parse().map_err(|_| format!("AUDI: bad track index in `{track_id}`"))?;
+            if pcm_tables[bank].is_none() {
+                let path = format!("DATA/PCM{bank}.BIN");
+                pcm_tables[bank] = Some(pcm::read_tracks(iso, &path)?);
+            }
+            let table = pcm_tables[bank].as_ref().unwrap();
+            let t = table.get(idx).ok_or_else(|| format!("AUDI: track `{track_id}` out of range ({})", table.len()))?;
+            let raw = iso.read(t.lba, t.size)?;
+            let samples = pcm::deinterleave_adma(&raw);
+            let total_samples = (samples.len() / 2) as u64;
+            let opus = encode_ogg_opus_via_ffmpeg(&samples, pcm::SAMPLE_RATE, 2, bgm_bitrate_kbps)?;
+            entries.push(Entry {
+                id: track_id,
+                codec: Codec::OggOpus,
+                channels: 2,
+                sample_rate: 48_000,
+                total_samples,
+                loop_start: 0,
+                loop_end: total_samples,
+                volume: 1.0,
+                data: opus,
+            });
+        }
+    }
+
+    let se_tones = parse_se_map_tones(se_map_tsv)?;
+    if !se_tones.is_empty() {
+        let (_, gdb_entry) = iso.files()?.into_iter().find(|(p, _)| p.to_ascii_uppercase().ends_with("GDB.BIN")).ok_or("AUDI: GDB.BIN not found on ISO")?;
+        let gdb_raw = iso.read(gdb_entry.lba, gdb_entry.size)?;
+        let arch = lf::parse(&gdb_raw)?;
+        let banks = vab::parse_lf_banks(&gdb_raw)?;
+        for t in se_tones {
+            let (vab_bank, _, vb_idx) = banks.get(t.vab_bank).ok_or_else(|| format!("AUDI: VAB bank {} out of range", t.vab_bank))?;
+            let vb = arch.data(&gdb_raw, *vb_idx).ok_or_else(|| format!("AUDI: GDB record {} out of range", *vb_idx))?;
+            let tone = vab_bank
+                .used_tones()
+                .find(|x| x.index / 16 == t.prog && x.min_note <= t.note && t.note <= x.max_note)
+                .ok_or_else(|| format!("AUDI: se {} has no tone in bank {} prog {} note {}", t.ps2_se, t.vab_bank, t.prog, t.note))?;
+            let vag = vab_bank.vag_bytes(vb, tone.vag).ok_or_else(|| format!("AUDI: se {} VAG {} out of range", t.ps2_se, tone.vag))?;
+            let samples = vab::decode_vag(vag);
+            let mut data = Vec::with_capacity(samples.len() * 2);
+            for s in &samples {
+                data.extend_from_slice(&s.to_le_bytes());
+            }
+            entries.push(Entry {
+                id: format!("se:{}", t.ps2_se),
+                codec: Codec::Pcm16,
+                channels: 1,
+                sample_rate: vab::SAMPLE_RATE,
+                total_samples: samples.len() as u64,
+                loop_start: 0,
+                loop_end: 0,
+                volume: 1.0,
+                data,
+            });
+        }
+    }
+    Ok(AudioPack { entries })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,5 +731,16 @@ mod tests {
         let encoded = pack.encode().unwrap();
         let decoded = AudioPack::decode(&encoded).unwrap();
         assert_eq!(decoded.get("test:sine").unwrap().data, opus);
+    }
+
+    #[test]
+    fn parses_repo_audio_and_se_maps() {
+        let bgm = parse_audio_map_tracks(include_str!("../../../data/ult/audio_map.tsv")).unwrap();
+        assert!(bgm.len() >= 30, "expected >= 30 unique BGM tracks, got {}", bgm.len());
+        assert!(bgm.iter().all(|t| t.starts_with("pcm0:") || t.starts_with("pcm1:") || t.starts_with("pcm2:")));
+
+        let se = parse_se_map_tones(include_str!("../../../data/ult/se_map.tsv")).unwrap();
+        assert_eq!(se.len(), 16);
+        assert!(se.iter().any(|t| t.ps2_se == 135 && t.vab_bank == 0 && t.prog == 41));
     }
 }
