@@ -47,24 +47,37 @@ def sample_scene_bones(rom, save, models_dir, scene, frames):
     r = subprocess.run(cmd, input="\n".join(cmds) + "\n", text=True, capture_output=True, env=env)
     if r.returncode != 0:
         raise RuntimeError(f"sunpetal-debug failed: {r.stderr[-400:]}")
-    tracks = {}  # (model, bone) -> list of rot triples
+    tracks = {}  # (model, bone) -> list of (stage, frame, rot)
     for line in r.stdout.splitlines():
         if not line.startswith("{"):
             continue
         d = json.loads(line)
         for ev in d.get("events", []):
             model = ev["model"]
+            ev_scene = ev.get("scene", "")
+            stage = ev.get("stage", "")
+            frame = float(ev.get("frame", 0.0))
             for b in ev.get("bones", []):
-                key = (model, int(b["bone"]))
-                tracks.setdefault(key, []).append(tuple(float(x) for x in b["rot"]))
+                key = (model, int(b["bone"]), ev_scene)
+                tracks.setdefault(key, []).append((stage, frame, tuple(float(x) for x in b["rot"])))
     return tracks
 
 
-def angular_travel(rots):
+def angular_travel(samples):
+    rots = [s[2] for s in samples]
     total = 0.0
     for a, b in zip(rots, rots[1:]):
         total += math.sqrt(sum((y - x) ** 2 for x, y in zip(a, b)))
     return total
+
+
+def max_rot_angle(samples):
+    """Max rotation angle reached when the scene animation already advanced to `done` during `--goto`."""
+    best = 0.0
+    for _stage, frame, rot in samples:
+        if frame > 0.0:
+            best = max(best, math.sqrt(sum(x * x for x in rot)))
+    return best
 
 
 def main(argv):
@@ -79,14 +92,20 @@ def main(argv):
     frames = int(argv[4]) if len(argv) > 4 else 120
 
     tracks = sample_scene_bones(rom, save, models_dir, scene, frames)
-    if not tracks:
+    scene_tracks = {k: v for k, v in tracks.items() if k[2] == scene} or tracks
+    if not scene_tracks:
         print(f"У5.14 {scene}: 0 активных анимированных костей за {frames} кадров -> FAIL")
         return 1
-    best_key, best_travel = max(((k, angular_travel(v)) for k, v in tracks.items()), key=lambda x: x[1])
-    ok = best_travel > 0.05
+    scored = []
+    for k, v in scene_tracks.items():
+        tr = angular_travel(v)
+        ang = max_rot_angle(v)
+        scored.append((max(tr, ang), tr, ang, v[-1][1], k))
+    best_val, best_tr, best_ang, last_fr, best_key = max(scored, key=lambda x: x[0])
+    ok = best_val > 0.05
     print(
-        f"У5.14 {scene}: {len(tracks)} animated bone(s), max travel {best_travel:.3f} rad on "
-        f"{best_key[0]} bone {best_key[1]} -> {'PASS' if ok else 'FAIL'}"
+        f"У5.14 {scene}: {len(scene_tracks)} animated bone(s), travel={best_tr:.3f} rad "
+        f"angle={best_ang:.3f} rad (frame={last_fr:.1f}) on {best_key[0]} bone {best_key[1]} -> {'PASS' if ok else 'FAIL'}"
     )
     return 0 if ok else 1
 

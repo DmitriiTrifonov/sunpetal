@@ -370,6 +370,7 @@ struct UltSeen {
 }
 
 /// Replaced model instance queued for `ult_apply` on swap.
+#[derive(Clone)]
 struct UltAt {
     u: usize,
     m: Mtx,
@@ -378,6 +379,23 @@ struct UltAt {
     anim: Option<CharAnimState>,
     ds_bones: Option<(Mtx, Mtx, [Mtx; 21])>,
     equip: Option<EquipAttach>,
+}
+
+/// Original (pre-shift) DS equipped-item polygons for 60 fps re-anchoring on non-swap VBlanks (У5.7 + У5.11).
+#[derive(Clone)]
+struct UltEquipSaved {
+    run: UltEquipRun,
+    polys: Vec<(usize, Vec<GxVertex>, u32)>,
+}
+
+/// Saved character/item tail of `render` lists so non-swap VBlanks can re-skin at 60 fps (У5.7).
+struct UltCharTail {
+    base_polys: usize,
+    base_verts: usize,
+    at: Vec<UltAt>,
+    equips: Vec<UltEquipSaved>,
+    #[cfg(feature = "debug-tools")]
+    shadow_centers: Vec<[f64; 4]>,
 }
 
 /// Per-equipped-item attachment diagnostic for a replaced character (KT У5.11).
@@ -1093,12 +1111,29 @@ fn shift_poly_clip(verts: &mut [GxVertex], poly: &mut GxPoly, delta: [i32; 4], v
     poly.sortkey = ybot << 8 | ytop;
 }
 
-/// Nearest distance (cm) from a DS `shadow.nsbmd` center to a character's `root_mv` origin (У5.13).
-/// In DS GX 20.12 fixed point, 4096 units = 1.0 DS world unit = 100 cm.
+/// Nearest horizontal screen-space distance (cm) from a DS `shadow.nsbmd` cylinder center (clip
+/// space) to a character's `root_clip` origin (У5.13). Comparing in clip/screen space works
+/// identically whether the game puts view in `mtx_proj` (characters) or `mtx_pos` (`shadow.nsbmd`).
 #[cfg(any(feature = "debug-tools", test))]
-fn nearest_shadow_cm(root_mv: &Mtx, shadows: &[[f64; 3]]) -> Option<f64> {
-    let (rx, ry, rz) = (root_mv[12] as f64, root_mv[13] as f64, root_mv[14] as f64);
-    shadows.iter().map(|s| ((s[0] - rx).powi(2) + (s[1] - ry).powi(2) + (s[2] - rz).powi(2)).sqrt() / 4096.0 * 100.0).min_by(f64::total_cmp)
+fn nearest_shadow_cm(root_clip: &Mtx, shadows_clip: &[[f64; 4]], vp: [u8; 4], height_px: f64) -> Option<f64> {
+    if height_px <= 1.0 {
+        return None;
+    }
+    let vw = (vp[2] as i32 - vp[0] as i32 + 1) as f64;
+    let vh = (vp[3] as i32 - vp[1] as i32 + 1) as f64;
+    let proj = |cx: f64, cy: f64, cw: f64| -> [f64; 2] {
+        let w = if cw.abs() > 1e-6 { cw } else { 1.0 };
+        [vp[0] as f64 + (cx / w + 1.0) * 0.5 * vw, (191 - vp[3]) as f64 + (1.0 - cy / w) * 0.5 * vh]
+    };
+    let r = proj(root_clip[12] as f64, root_clip[13] as f64, root_clip[15] as f64);
+    let cm_per_px = 175.0 / height_px;
+    shadows_clip
+        .iter()
+        .map(|s| {
+            let p = proj(s[0], s[1], s[3]);
+            (p[0] - r[0]).abs() * cm_per_px
+        })
+        .min_by(f64::total_cmp)
 }
 
 /// K-111, the prototype of a model swap at the GX border (`SUNPETAL_MODEL_SWAP=FILE`, off by
@@ -1197,11 +1232,13 @@ pub(super) struct Gx {
     ult_equip_open: Option<(usize, EquipAttach, Mtx, Mtx)>,
     ult_equip: Vec<UltEquipRun>,
     ult_equip_r: Vec<UltEquipRun>,
-    /// Camera-space centers (GX 20.12) of DS `shadow.nsbmd` batches in the current/render frame (У5.13).
+    /// Saved character/item tail for 60 fps sub-frame re-skinning on non-swap VBlanks (У5.7).
+    ult_char_tail: Option<UltCharTail>,
+    /// Clip-space centers of DS `shadow.nsbmd` batches in the current/render frame (У5.13).
     #[cfg(feature = "debug-tools")]
-    shadow_centers: Vec<[f64; 3]>,
+    shadow_centers: Vec<[f64; 4]>,
     #[cfg(feature = "debug-tools")]
-    shadow_centers_r: Vec<[f64; 3]>,
+    shadow_centers_r: Vec<[f64; 4]>,
     #[cfg(feature = "debug-tools")]
     last_char_bones: Vec<CharBonesSample>,
     /// A replacement's polygons are going in: the DS's list limits do not hold.
@@ -1397,6 +1434,7 @@ impl Gx {
             ult_equip_open: None,
             ult_equip: Vec::new(),
             ult_equip_r: Vec::new(),
+            ult_char_tail: None,
             #[cfg(feature = "debug-tools")]
             shadow_centers: Vec::new(),
             #[cfg(feature = "debug-tools")]
@@ -1977,8 +2015,9 @@ impl Nds {
         self.gx.files = files;
         #[cfg(feature = "debug-tools")]
         if is_shadow {
-            let p = self.gx.mtx_pos;
-            self.gx.shadow_centers.push([p[12] as f64, p[13] as f64, p[14] as f64]);
+            self.gx.update_clip();
+            let c = self.gx.mtx_clip;
+            self.gx.shadow_centers.push([c[12] as f64, c[13] as f64, c[14] as f64, c[15] as f64]);
         }
         #[cfg(not(feature = "debug-tools"))]
         let _ = is_shadow;
@@ -2036,7 +2075,9 @@ impl Nds {
         self.gx.files = files;
         #[cfg(feature = "debug-tools")]
         if is_shadow {
-            self.gx.shadow_centers.push([p.pos[12] as f64, p.pos[13] as f64, p.pos[14] as f64]);
+            let mut c = p.proj;
+            mult44(&mut c, &p.pos);
+            self.gx.shadow_centers.push([c[12] as f64, c[13] as f64, c[14] as f64, c[15] as f64]);
         }
         #[cfg(not(feature = "debug-tools"))]
         let _ = is_shadow;
@@ -2076,6 +2117,7 @@ impl Nds {
         let g = &mut self.gx;
         let originals = originals || !g.ult_on;
         g.ult_close();
+        g.ult_char_tail = None;
         g.ult_hide_r = std::mem::take(&mut g.ult_hide);
         g.ult_equip_r = if originals {
             g.ult_equip.clear();
@@ -2124,31 +2166,79 @@ impl Nds {
         let mut at = std::mem::take(&mut g.ult_at_r);
         let ult_equip = std::mem::take(&mut g.ult_equip_r);
         #[cfg(feature = "debug-tools")]
-        let shadow_centers = std::mem::take(&mut g.shadow_centers_r);
+        let mut shadow_centers = std::mem::take(&mut g.shadow_centers_r);
         #[cfg(feature = "debug-tools")]
         g.last_char_bones.clear();
-        if hide.is_empty() || at.is_empty() {
-            return;
-        }
-        let mut remap = if ult_equip.is_empty() { Vec::new() } else { vec![None; g.render.polys.len()] };
-        let mut old_i = 0usize;
-        let mut new_i = 0usize;
-        g.render.polys.retain(|_| {
-            let keep = !hide.iter().any(|&(a, b)| old_i >= a && old_i < b);
-            if keep {
-                if !remap.is_empty() {
-                    remap[old_i] = Some(new_i);
+        let mut saved_equips: Vec<UltEquipSaved> = Vec::new();
+        let is_subframe = hide.is_empty() || at.is_empty();
+        if is_subframe {
+            let Some(tail) = g.ult_char_tail.take() else { return };
+            g.render.polys.truncate(tail.base_polys);
+            g.render.verts.truncate(tail.base_verts);
+            for eq in &tail.equips {
+                for (ni, orig_verts, orig_sk) in &eq.polys {
+                    if let Some(poly) = g.render.polys.get_mut(*ni) {
+                        let first = poly.first as usize;
+                        let n = orig_verts.len();
+                        if first + n <= g.render.verts.len() {
+                            g.render.verts[first..first + n].copy_from_slice(orig_verts);
+                        }
+                        poly.sortkey = *orig_sk;
+                    }
                 }
-                new_i += 1;
             }
-            old_i += 1;
-            keep
-        });
-        if at.iter().any(|a| !g.ult[a.u].is_char && !g.ult[a.u].is_item) {
-            ult_undim(&mut g.render);
+            at = tail.at.clone();
+            saved_equips = tail.equips.clone();
+            #[cfg(feature = "debug-tools")]
+            {
+                shadow_centers = tail.shadow_centers.clone();
+            }
+            g.ult_char_tail = Some(tail);
+        } else {
+            let mut remap = if ult_equip.is_empty() { Vec::new() } else { vec![None; g.render.polys.len()] };
+            let mut old_i = 0usize;
+            let mut new_i = 0usize;
+            g.render.polys.retain(|_| {
+                let keep = !hide.iter().any(|&(a, b)| old_i >= a && old_i < b);
+                if keep {
+                    if !remap.is_empty() {
+                        remap[old_i] = Some(new_i);
+                    }
+                    new_i += 1;
+                }
+                old_i += 1;
+                keep
+            });
+            for run in ult_equip {
+                let mut polys = Vec::new();
+                for old_idx in run.start..run.end {
+                    if let Some(ni) = remap.get(old_idx).copied().flatten() {
+                        if let Some(poly) = g.render.polys.get(ni) {
+                            let first = poly.first as usize;
+                            let n = poly.n as usize;
+                            if first + n <= g.render.verts.len() {
+                                polys.push((ni, g.render.verts[first..first + n].to_vec(), poly.sortkey));
+                            }
+                        }
+                    }
+                }
+                saved_equips.push(UltEquipSaved { run, polys });
+            }
+            if at.iter().any(|a| !g.ult[a.u].is_char && !g.ult[a.u].is_item) {
+                ult_undim(&mut g.render);
+            }
+            // Order: areas (0), then characters (1), then equipped items (2) so characters/items
+            // form a clean tail that can be re-skinned on non-swap 60 fps VBlanks (У5.7 + У5.11).
+            at.sort_by_key(|a| {
+                if g.ult[a.u].is_char {
+                    1u8
+                } else if g.ult[a.u].is_item {
+                    2u8
+                } else {
+                    0u8
+                }
+            });
         }
-        // Draw characters before items/areas so equipped items can attach to their owner's PS2 hand bone (У5.11).
-        at.sort_by_key(|a| !g.ult[a.u].is_char);
         let saved = (g.attr, g.tex_param, g.pltt_base);
         let swaps = g.swaps;
         let vp = g.viewport;
@@ -2169,8 +2259,20 @@ impl Nds {
             sample_idx: Option<usize>,
         }
         let mut drawn_chars: std::collections::HashMap<u32, DrawnChar> = std::collections::HashMap::new();
+        let mut tail_marked = is_subframe;
+        let has_chars = !is_subframe && at.iter().any(|a| self.gx.ult[a.u].is_char);
+        let mut char_tail_at: Vec<UltAt> = Vec::new();
+        let mut char_tail_base = (0usize, 0usize);
         for inst in at {
             let (u, m, attr) = (inst.u, inst.m, inst.attr);
+            let is_ci = self.gx.ult[u].is_char || self.gx.ult[u].is_item;
+            if has_chars && is_ci {
+                if !tail_marked {
+                    char_tail_base = (self.gx.build.polys.len(), self.gx.build.verts.len());
+                    tail_marked = true;
+                }
+                char_tail_at.push(inst.clone());
+            }
             // opaque, both faces (the model may wind either way), the picture times the vertex colour
             self.gx.attr = (attr | 0xC0) & !(0x1F << 16 | 3 << 4) | 31 << 16;
             if self.gx.ult[u].is_char {
@@ -2241,11 +2343,11 @@ impl Nds {
                 #[cfg(feature = "debug-tools")]
                 let mut sample_idx = None;
                 #[cfg(feature = "debug-tools")]
-                if let Some((ds_proj, root_mv, ds_stk)) = inst.ds_bones {
+                if let Some((ds_proj, _root_mv, ds_stk)) = inst.ds_bones {
                     let project = |cx: f64, cy: f64, cw: f64| -> [f64; 2] {
                         let w = if cw.abs() > 1e-6 { cw } else { 1.0 };
-                        let vw = (vp[2] - vp[0] + 1) as f64;
-                        let vh = (vp[3] - vp[1] + 1) as f64;
+                        let vw = (vp[2] as i32 - vp[0] as i32 + 1) as f64;
+                        let vh = (vp[3] as i32 - vp[1] as i32 + 1) as f64;
                         [vp[0] as f64 + (cx / w + 1.0) * 0.5 * vw, (191 - vp[3]) as f64 + (1.0 - cy / w) * 0.5 * vh]
                     };
                     let ds_pt = |slot: usize| -> [f64; 2] {
@@ -2265,7 +2367,7 @@ impl Nds {
                         }
                     }
                     let head_angle_err_deg = ds_rel.as_ref().and_then(|rel| sunpetal_data::ps2::pose::head_angle_diff_deg(&self.gx.ult[u].bones, &mats, &rel[8]));
-                    let shadow_dist_cm = nearest_shadow_cm(&root_mv, &shadow_centers);
+                    let shadow_dist_cm = nearest_shadow_cm(&m, &shadow_centers, vp, height_px);
                     sample_idx = Some(self.gx.last_char_bones.len());
                     self.gx.last_char_bones.push(CharBonesSample {
                         model: self.gx.ult[u].model.clone(),
@@ -2417,7 +2519,8 @@ impl Nds {
             self.gx.ult[u].parts = parts;
         }
         // Re-anchor non-replaced DS equipped items (`SETEQUIP`) onto their owner PS2 character's hand bone (У5.11).
-        for run in ult_equip {
+        for eq in &saved_equips {
+            let run = eq.run;
             let Some(owner) = drawn_chars.get(&run.attach.ch_addr) else { continue };
             let Some(bi) = sunpetal_data::ps2::pose::attach_bone_index(&self.gx.ult[owner.u].bones, run.attach.ds_node as usize) else { continue };
             let w = &owner.mats[bi];
@@ -2426,12 +2529,10 @@ impl Nds {
             let ps2_hand_mv = ult_clip_bone(&owner.root_mv, &owner_ult.place, owner_ult.unit, &b);
             let delta_mv = [ps2_hand_mv[12] - run.ds_mv[12] as f64, ps2_hand_mv[13] - run.ds_mv[13] as f64, ps2_hand_mv[14] - run.ds_mv[14] as f64];
             let delta_clip = proj_delta_clip(&run.proj, delta_mv);
-            for old_idx in run.start..run.end {
-                if let Some(ni) = remap.get(old_idx).copied().flatten() {
-                    let g = &mut self.gx;
-                    if let Some(poly) = g.build.polys.get_mut(ni) {
-                        shift_poly_clip(&mut g.build.verts, poly, delta_clip, vp, wide);
-                    }
+            for (ni, _, _) in &eq.polys {
+                let g = &mut self.gx;
+                if let Some(poly) = g.build.polys.get_mut(*ni) {
+                    shift_poly_clip(&mut g.build.verts, poly, delta_clip, vp, wide);
                 }
             }
             #[cfg(feature = "debug-tools")]
@@ -2451,6 +2552,16 @@ impl Nds {
                     });
                 }
             }
+        }
+        if has_chars && tail_marked {
+            self.gx.ult_char_tail = Some(UltCharTail {
+                base_polys: char_tail_base.0,
+                base_verts: char_tail_base.1,
+                at: char_tail_at,
+                equips: saved_equips,
+                #[cfg(feature = "debug-tools")]
+                shadow_centers,
+            });
         }
         let g = &mut self.gx;
         g.unbounded = false;
@@ -3883,16 +3994,17 @@ mod ult_tests {
 
     #[test]
     fn nearest_shadow_cm_measures_shadow_under_character_root() {
-        let mut root_mv = super::IDENTITY;
-        root_mv[12] = 4096 * 2; // x = 2.0 m
-        root_mv[13] = 0; // y = 0.0 m
-        root_mv[14] = -4096 * 5; // z = -5.0 m
-                                 // Shadow 1 is 3 cm away from hero root (123 fixed-point units ≈ 3.00 cm), shadow 2 is 2 m away.
-        let shadows = [[(4096 * 2 + 123) as f64, 0.0, (-4096 * 5) as f64], [(4096 * 4) as f64, 0.0, (-4096 * 5) as f64]];
-        let d = super::nearest_shadow_cm(&root_mv, &shadows).unwrap();
+        let mut root_clip = super::IDENTITY;
+        root_clip[12] = 0; // screen x = 128.0 px (vp = 0..255)
+        root_clip[13] = 0;
+        root_clip[15] = 4096;
+        // height_px = 100.0 => 1.75 cm/px. 1.714 px offset => ~3.0 cm.
+        let dx_ndc = (3.0 / 175.0 * 100.0) / 128.0; // in [-1, 1]
+        let shadows = [[dx_ndc * 4096.0, 1000.0, 0.0, 4096.0], [4096.0 * 0.5, 0.0, 0.0, 4096.0]];
+        let d = super::nearest_shadow_cm(&root_clip, &shadows, [0, 0, 255, 191], 100.0).unwrap();
         assert!((d - 3.0).abs() < 0.05, "expected ~3.0 cm, got {d}");
         assert!(d <= 5.0, "KT У5.13 requires shadow within +-5 cm");
-        assert!(super::nearest_shadow_cm(&root_mv, &[]).is_none());
+        assert!(super::nearest_shadow_cm(&root_clip, &[], [0, 0, 255, 191], 100.0).is_none());
     }
 
     #[test]

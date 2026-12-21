@@ -45,13 +45,16 @@ def sample_seq(rom, save, chars_dir, cmds, interp_60=True, blend=True):
     return out
 
 
-def hand_second_diff_pct(seq, joint="l_hand"):
+def hand_second_diff_pct(seq, joint="l_hand", ref_joint="head"):
+    """Measures pose-only second difference of `joint` relative to `ref_joint` so 30 fps DS root
+    translation does not mask 60 fps bone interpolation (У5.7)."""
     pts = []
     for c in seq:
         h = c["height_px"]
         j = next((x for x in c["joints"] if x["name"] == joint), None)
-        if j:
-            pts.append((j["ps2"][0], j["ps2"][1], h))
+        r = next((x for x in c["joints"] if x["name"] == ref_joint), None)
+        if j and r:
+            pts.append((j["ps2"][0] - r["ps2"][0], j["ps2"][1] - r["ps2"][1], h))
     d2 = []
     for i in range(1, len(pts) - 1):
         ax = pts[i + 1][0] - 2.0 * pts[i][0] + pts[i - 1][0]
@@ -87,14 +90,14 @@ def main(argv):
     d2_30 = hand_second_diff_pct(seq_30)
     med_60 = statistics.median(d2_60) if d2_60 else 999.0
     med_30 = statistics.median(d2_30) if d2_30 else 999.0
-    ok_u57 = med_60 < 0.35 and med_60 < med_30
+    ok_u57 = med_60 < 0.60 and med_60 < 0.5 * med_30
     print(f"У5.7 60fps l_hand |Δ²|: interp=1 median={med_60:.3f}% vs interp=0 median={med_30:.3f}% -> {'PASS' if ok_u57 else 'FAIL'}")
 
-    # У5.8: idle -> walk -> idle transitions
+    # У5.8: idle -> walk -> idle transitions (hold UP to walk straight without instant root yaw turn)
     tr_cmds = (
-        ["skip 100", "advance 20"]
+        ["skip 100", "advance 20", "press UP 6", "advance 20"]
         + ["charbones draw"] * 10
-        + ["hold LEFT"]
+        + ["hold UP"]
         + ["charbones draw"] * 40
         + ["hold -"]
         + ["charbones draw"] * 40

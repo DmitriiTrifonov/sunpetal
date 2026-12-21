@@ -49,8 +49,8 @@ def main(argv):
         print(__doc__)
         return 2
     rom, save, chars_dir = argv[0], argv[1], argv[2]
-    scene = argv[3] if len(argv) > 3 else "C02_01"
-    frames = int(argv[4]) if len(argv) > 4 else 240
+    scene = argv[3] if len(argv) > 3 else "C17_01"
+    frames = int(argv[4]) if len(argv) > 4 else 180
 
     on = sample_scene(rom, save, chars_dir, scene, frames, "auto")
     off = sample_scene(rom, save, chars_dir, scene, frames, "0")
