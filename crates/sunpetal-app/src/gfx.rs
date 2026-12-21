@@ -241,6 +241,9 @@ pub struct Gfx {
     wide_screen: Option<(Screen, usize, usize)>,
     /// The upper screen is drawn from `wide_screen` (set by `upload_wide`, cleared by `upload`).
     pub wide_e: usize,
+    /// PS2 replacement movie texture (У8.4): drawn as the upper screen at native movie resolution.
+    movie_screen: Option<(Screen, u32, u32)>,
+    movie_active: bool,
     pub linear: bool,
     /// Pixels kept free at the bottom of the window (the touch controls' band).
     pub reserve: f32,
@@ -555,6 +558,8 @@ impl Gfx {
             bar_color: None,
             wide_screen: None,
             wide_e: 0,
+            movie_screen: None,
+            movie_active: false,
             linear: true,
             reserve: 0.0,
         }
@@ -628,6 +633,31 @@ impl Gfx {
             );
             self.wide_e = e;
         }
+    }
+
+    /// Uploads a decoded PS2 movie frame (У8.4) to the upper screen texture at window resolution.
+    pub fn upload_movie(&mut self, w: u32, h: u32, rgba: &[u8]) {
+        if w == 0 || h == 0 || rgba.len() < (w * h * 4) as usize {
+            return;
+        }
+        if self.movie_screen.as_ref().is_none_or(|(_, mw, mh)| (*mw, *mh) != (w, h)) {
+            let s = make_texture(&self.device, &self.bgl, &self.nearest, &self.linear_sampler, w, h, "movie");
+            self.movie_screen = Some((s, w, h));
+        }
+        if let Some((s, _, _)) = &self.movie_screen {
+            self.queue.write_texture(
+                s.texture.as_image_copy(),
+                &rgba[..(w * h * 4) as usize],
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            self.movie_active = true;
+        }
+    }
+
+    /// Clears the active PS2 movie texture so the DS upper screen is drawn again.
+    pub fn clear_movie(&mut self) {
+        self.movie_active = false;
     }
 
     /// The glow's colours: each cell the average of a block of the picture (sampled), moved towards
@@ -727,10 +757,11 @@ impl Gfx {
         let (w, h) = self.window_size();
         let rects = layout.fit(self.size());
         let smooth = [fx.smooth_mode(), fx.smooth_strength, self.scale as f32, 0.0];
-        let wide = self.wide_screen.as_ref().filter(|_| self.wide_e > 0);
+        let movie = self.movie_screen.as_ref().filter(|_| self.movie_active);
+        let wide = self.wide_screen.as_ref().filter(|_| self.wide_e > 0 && movie.is_none());
         let pick = |i: usize| -> &Screen {
             if i == 0 {
-                wide.map_or(&self.screens[0], |w| &w.0)
+                movie.map(|m| &m.0).or_else(|| wide.map(|w| &w.0)).unwrap_or(&self.screens[0])
             } else {
                 &self.screens[1]
             }
@@ -740,13 +771,35 @@ impl Gfx {
             let s = pick(i);
             let cols = if i == 0 { upper_w } else { 256.0 };
             if let Some(r) = r {
-                let q = Quad {
-                    rect: [r.x / w * 2.0 - 1.0, 1.0 - r.y / h * 2.0, (r.x + r.w) / w * 2.0 - 1.0, 1.0 - (r.y + r.h) / h * 2.0],
-                    fx: [fx.scanlines, fx.grid, fx.vignette, if fx.sharp { 1.0 } else { 0.0 }],
-                    color: [fx.saturation, fx.contrast, fx.brightness, fx.gamma],
-                    dims: [cols * self.scale as f32, 192.0 * self.scale as f32, r.w / cols, 0.0],
-                    uvr: WHOLE,
-                    sm: smooth,
+                let q = if i == 0 {
+                    if let Some((_, mw, mh)) = movie {
+                        Quad {
+                            rect: [r.x / w * 2.0 - 1.0, 1.0 - r.y / h * 2.0, (r.x + r.w) / w * 2.0 - 1.0, 1.0 - (r.y + r.h) / h * 2.0],
+                            fx: [0.0, 0.0, 0.0, 0.0],
+                            color: [fx.saturation, fx.contrast, fx.brightness, fx.gamma],
+                            dims: [*mw as f32, *mh as f32, 1.0, 0.0],
+                            uvr: WHOLE,
+                            sm: [0.0; 4],
+                        }
+                    } else {
+                        Quad {
+                            rect: [r.x / w * 2.0 - 1.0, 1.0 - r.y / h * 2.0, (r.x + r.w) / w * 2.0 - 1.0, 1.0 - (r.y + r.h) / h * 2.0],
+                            fx: [fx.scanlines, fx.grid, fx.vignette, if fx.sharp { 1.0 } else { 0.0 }],
+                            color: [fx.saturation, fx.contrast, fx.brightness, fx.gamma],
+                            dims: [cols * self.scale as f32, 192.0 * self.scale as f32, r.w / cols, 0.0],
+                            uvr: WHOLE,
+                            sm: smooth,
+                        }
+                    }
+                } else {
+                    Quad {
+                        rect: [r.x / w * 2.0 - 1.0, 1.0 - r.y / h * 2.0, (r.x + r.w) / w * 2.0 - 1.0, 1.0 - (r.y + r.h) / h * 2.0],
+                        fx: [fx.scanlines, fx.grid, fx.vignette, if fx.sharp { 1.0 } else { 0.0 }],
+                        color: [fx.saturation, fx.contrast, fx.brightness, fx.gamma],
+                        dims: [cols * self.scale as f32, 192.0 * self.scale as f32, r.w / cols, 0.0],
+                        uvr: WHOLE,
+                        sm: smooth,
+                    }
                 };
                 self.queue.write_buffer(&s.uniform, 0, bytemuck::bytes_of(&q));
             }

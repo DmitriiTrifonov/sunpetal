@@ -381,7 +381,6 @@ impl UltimateCaps {
         self.effective_level(graphics, originals) == "ultimate" && self.audio && layers.audio
     }
 
-    #[allow(dead_code)] // used by У8.6 movie player
     pub fn video_active(self, graphics: &str, originals: bool, layers: &Ultimate) -> bool {
         self.effective_level(graphics, originals) == "ultimate" && self.video && layers.video
     }

@@ -43,6 +43,7 @@ mod touchpad;
 mod ui;
 mod uisound;
 mod uitext;
+mod video;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -253,6 +254,7 @@ const AUTO_FRAMES: u32 = 20;
 struct App {
     shared: Arc<Shared>,
     ring: Option<Arc<audio::Ring>>,
+    ult_video: Option<Arc<video::UltVideo>>,
     window: Option<Arc<Window>>,
     gfx: Option<gfx::Gfx>,
     layouts: Vec<layout::Layout>,
@@ -993,6 +995,17 @@ impl App {
                 self.hold = next_hold(self.hold, w, self.want.1 >= AUTO_FRAMES);
             }
         }
+        if let Some(uv) = &self.ult_video {
+            uv.tick(self.shared.vblank.load(Ordering::Relaxed));
+        }
+        let movie_frame = self.shared.movie_frame.lock().unwrap().clone();
+        if let Some(g) = &mut self.gfx {
+            if let Some(mf) = &movie_frame {
+                g.upload_movie(mf.width, mf.height, &mf.rgba);
+            } else {
+                g.clear_movie();
+            }
+        }
         if let (Some((scale, rgba)), Some(g)) = (frame, &mut self.gfx) {
             g.upload(scale, &rgba);
             // the 3D scene widened, when the emulation made one for this picture
@@ -1028,6 +1041,7 @@ impl App {
                 touch_held,
                 stopped_msg,
                 shared,
+                ult_video,
                 counter_seen,
                 hint_seen,
                 puzzle_hold,
@@ -1060,7 +1074,7 @@ impl App {
                 prompt: *prompt,
                 wide: *wide_now as f32,
                 scroll: (*paper && *auto_lower).then_some(*scroll),
-                movie: None,
+                movie: *shared.movie_spec.lock().unwrap(),
             };
             if let Some(g) = gfx {
                 let layout = layout::find(layouts, &settings.video, &live);
@@ -1173,6 +1187,9 @@ impl App {
                             let models_on = caps.models_active(&settings.video.graphics, menu.originals, &settings.ultimate);
                             shared.ultimate.store(models_on, Ordering::Relaxed);
                             sunpetal_runtime::ultaudio::set_enabled(caps.audio_active(&settings.video.graphics, menu.originals, &settings.ultimate));
+                            if let Some(uv) = ult_video {
+                                uv.set_enabled(caps.video_active(&settings.video.graphics, menu.originals, &settings.ultimate));
+                            }
                             shared.dump_2d_new.store(menu.dump_2d_new, Ordering::Relaxed);
                             shared.dump_on_touch.store(menu.dump_on_touch, Ordering::Relaxed);
                         }
@@ -1848,6 +1865,16 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
     if let Some(u) = &ult_audio {
         u.install();
     }
+    // У8.4 / У8.6: PS2 movies from the data file's MOVI section replace DS movies when enabled
+    let video_on = ult_caps.video_active(&settings.video.graphics, start_originals, &settings.ultimate) || sunpetal_runtime::ultvideo::enabled();
+    let ult_video = if ult_caps.video || sunpetal_runtime::ultvideo::enabled() {
+        cfg.data.as_deref().and_then(|d| video::UltVideo::open(d, shared.clone(), ring.clone(), video_on))
+    } else {
+        None
+    };
+    if let Some(uv) = &ult_video {
+        uv.install();
+    }
     *shared.goto.lock().unwrap() = o.goto.clone();
     if error.is_none() {
         emu::spawn(cfg, shared.clone(), ring.clone());
@@ -1857,6 +1884,7 @@ fn prepare(o: Options, scripted: bool) -> (App, Arc<Shared>, Option<cpal::Stream
     let mut app = App {
         shared: shared.clone(),
         ring,
+        ult_video,
         window: None,
         gfx: None,
         layouts: {

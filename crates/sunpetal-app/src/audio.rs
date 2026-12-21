@@ -117,6 +117,23 @@ impl Ring {
         self.ult.lock().unwrap().stop_se(handle);
     }
 
+    /// Starts PS2 movie audio (У8.6): replaces DS audio completely until `movie_stop`.
+    pub fn movie_start(&self, entry: Entry) -> Result<(), String> {
+        self.ult.lock().unwrap().start_movie(entry)
+    }
+
+    /// Stops PS2 movie audio immediately (У8.6) and drops any stale buffered samples.
+    pub fn movie_stop(&self) {
+        self.ult.lock().unwrap().stop_movie();
+        self.q.lock().unwrap().clear();
+    }
+
+    /// Whether a PS2 movie audio stream is currently replacing DS audio.
+    #[cfg(test)]
+    pub fn movie_active(&self) -> bool {
+        self.ult.lock().unwrap().movie.is_some()
+    }
+
     /// Interleaved stereo samples from the machine. Past half a second the oldest go (the device
     /// stopped, or the machine runs ahead of it).
     pub fn push(&self, s: &[i16]) {
@@ -499,6 +516,56 @@ pub struct Ps2Mixer {
     source_done: bool,
     volume: f32,
     se: Vec<SeVoice>,
+    movie: Option<MovieAudio>,
+}
+
+struct MovieAudio {
+    stream: Ps2Stream,
+    step: f64,
+    frac: f64,
+    cur: Option<[f32; 2]>,
+    next: Option<[f32; 2]>,
+    done: bool,
+    volume: f32,
+}
+
+impl MovieAudio {
+    fn new(entry: Entry) -> Result<Self, String> {
+        let stream = Ps2Stream::new(entry)?;
+        let step = f64::from(stream.sample_rate) / SOURCE_RATE;
+        let volume = stream.volume;
+        Ok(Self { stream, step, frac: 0.0, cur: None, next: None, done: false, volume })
+    }
+
+    fn pull(&mut self) -> [f32; 2] {
+        let to_f32 = |(l, r): (i16, i16)| [f32::from(l), f32::from(r)];
+        if self.cur.is_none() && !self.done {
+            self.cur = self.stream.next_frame().map(to_f32);
+            self.next = self.stream.next_frame().map(to_f32);
+            if self.cur.is_none() {
+                self.done = true;
+            }
+        }
+        let Some(a) = self.cur else {
+            return [0.0, 0.0];
+        };
+        let b = self.next.unwrap_or(a);
+        let t = self.frac as f32;
+        let out = [(a[0] + (b[0] - a[0]) * t) * self.volume, (a[1] + (b[1] - a[1]) * t) * self.volume];
+        self.frac += self.step;
+        let adv = self.frac.floor() as usize;
+        if adv > 0 {
+            self.frac -= adv as f64;
+            for _ in 0..adv {
+                self.cur = self.next;
+                self.next = if self.done { None } else { self.stream.next_frame().map(to_f32) };
+                if self.next.is_none() {
+                    self.done = true;
+                }
+            }
+        }
+        out
+    }
 }
 
 impl Ps2Mixer {
@@ -519,11 +586,21 @@ impl Ps2Mixer {
             source_done: false,
             volume: 1.0,
             se: Vec::new(),
+            movie: None,
         }
     }
 
     fn is_mixing(&self) -> bool {
-        self.state == Transport::Playing || !self.se.is_empty()
+        self.movie.is_some() || self.state == Transport::Playing || !self.se.is_empty()
+    }
+
+    pub fn start_movie(&mut self, entry: Entry) -> Result<(), String> {
+        self.movie = Some(MovieAudio::new(entry)?);
+        Ok(())
+    }
+
+    pub fn stop_movie(&mut self) {
+        self.movie = None;
     }
 
     /// Starts a short SE voice (У7.12); at most 16 at once, the oldest goes first.
@@ -677,7 +754,16 @@ impl Ps2Mixer {
     }
 
     /// Mixes the active PS2 stream and SE voices into interleaved stereo DS samples (in place).
+    /// When a PS2 movie audio track is active (У8.6), it completely replaces the DS samples.
     pub fn mix(&mut self, ds: &mut [i16]) {
+        if let Some(m) = &mut self.movie {
+            for frame in ds.chunks_exact_mut(2) {
+                let s = m.pull();
+                frame[0] = s[0].clamp(-32768.0, 32767.0) as i16;
+                frame[1] = s[1].clamp(-32768.0, 32767.0) as i16;
+            }
+            return;
+        }
         if !self.is_mixing() {
             return;
         }

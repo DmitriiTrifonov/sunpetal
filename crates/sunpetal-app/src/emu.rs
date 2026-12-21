@@ -156,6 +156,9 @@ pub struct Shared {
     /// Frames composed / skipped by the picture worker thread.
     pub picture_built: AtomicU64,
     pub picture_dropped: AtomicU64,
+    /// Active PS2 replacement movie frame and layout geometry (У8.4 / У8.6).
+    pub movie_frame: Mutex<Option<Arc<crate::video::DecodedFrame>>>,
+    pub movie_spec: Mutex<Option<crate::layout::MovieFrame>>,
 }
 
 /// The menu's request for the game's save file.
@@ -223,6 +226,8 @@ impl Shared {
             picture_delay_ms: AtomicU64::new(std::env::var("SUNPETAL_PICTURE_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             picture_built: AtomicU64::new(0),
             picture_dropped: AtomicU64::new(0),
+            movie_frame: Mutex::new(None),
+            movie_spec: Mutex::new(None),
         })
     }
 }
