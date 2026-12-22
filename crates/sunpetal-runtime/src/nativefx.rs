@@ -205,6 +205,7 @@ unsafe extern "C" fn cmd_setface2(c: *mut Cpu) {
     let id = mem_read32(c, cmd + 8) as i32;
     let expr = mem_read32(c, cmd + 0xC);
     let side = mem_read32(c, cmd + 0x10);
+    crate::ultface::on_setface2(id, expr, side);
     let (pos, hide) = match side {
         0 => (0, false),
         1 => (1, false),

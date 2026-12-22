@@ -477,6 +477,38 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
                 .collect();
             done(json!({"chars": rows}))
         }
+        "charfaces" => {
+            // `SETFACE2`/`WINK` face expression and blink tracker snapshot (КТ У5.9).
+            sunpetal_runtime::ultface::install_arm_watches();
+            let snap = sunpetal_runtime::ultface::snapshot();
+            let chars: Vec<Value> = snap
+                .chars
+                .into_iter()
+                .map(|c| {
+                    json!({
+                        "ds_id": c.ds_id,
+                        "expr": c.expr,
+                        "face_dir": c.face_dir,
+                        "face_sha": c.face_sha,
+                        "blink_mode": c.blink_mode,
+                        "blink_state": c.blink_state,
+                        "blink_counter": c.blink_counter,
+                        "setface2_tags": c.setface2_tags,
+                        "face_changes": c.face_changes,
+                        "wink_tags": c.wink_tags
+                    })
+                })
+                .collect();
+            done(json!({
+                "enabled": snap.enabled,
+                "table_len": snap.table_len,
+                "with_blink": snap.with_blink,
+                "total_setface2_tags": snap.total_setface2_tags,
+                "total_face_changes": snap.total_face_changes,
+                "total_wink_tags": snap.total_wink_tags,
+                "chars": chars
+            }))
+        }
         "scenebones" => {
             // Active scene/vehicle bone poses from `nativeroom` (КТ У5.14).
             if w.first() == Some(&"draw") {
@@ -762,6 +794,7 @@ fn run(a: Args) -> Result<(), String> {
     if scenes.len() > 1 || (a.scenes.is_some() && !scenes.is_empty()) {
         return batch(&mut s, &a, &values, &scenes);
     }
+    sunpetal_runtime::ultface::install_arm_watches();
     let scene = scenes.pop().or(a.chapter.map(|c| format!("C{:02}_01", c)));
     if let Some(scene) = &scene {
         s.goto(scene, values.iter().find(|v| v.0 == 0).map(|v| v.1))?;

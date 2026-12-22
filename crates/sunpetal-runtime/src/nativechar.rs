@@ -500,6 +500,7 @@ unsafe extern "C" fn wink(c: *mut Cpu) {
     (*c).r[13] = sp0.wrapping_sub(8);
     let cmd = mem_read32(c, CMD_PTR);
     let (id, mode) = (mem_read32(c, cmd + 8), mem_read32(c, cmd + 0xC));
+    crate::ultface::on_wink(id, mode);
     let (ch, fp) = find(c, id);
     spend(c, 1 + fp);
     if ch != 0 {

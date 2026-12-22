@@ -2158,6 +2158,7 @@ impl Nds {
 
     /// At the start of rendering: the replaced models' polygons out, the replacements in.
     fn ult_apply(&mut self, draw: bool) {
+        crate::ultface::tick_blink();
         if !draw {
             return; // kept: the game may not swap before the frame that is drawn
         }

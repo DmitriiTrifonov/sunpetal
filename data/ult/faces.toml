@@ -1,0 +1,666 @@
+# Лица и мигание персонажей DS <-> PS2 (У5.9, tools/ult/match_faces.py; руками не править).
+# Правило Y-85/F-309: ds_expr 0 -> left (fallback center/right), ds_expr 1 -> right (fallback center/left).
+# Мигание PS2: WCharaBlinkTextureHeader (half/full), авто mBlinkCounter=182 (~3 с @ 60 Гц).
+version = 1
+
+[summary]
+total = 41
+with_face = 41
+with_blink = 17
+blink_counter = 182
+
+[[face]]
+ds_id = 1
+ds_file = "Model/Chara/C001.nsbmd.z"
+ps2_gig = "c067931e66"
+ps2_name_id = 0
+scenes = 19
+expr0_dir = "left"
+expr0_sha = "64eaa7f4f1465af36314dcb124c90b9aa0703e3b"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "d02fc9188fd1b87704a856f53cf2d8cd68213604"
+expr1_fallback = false
+blink_half_sha = "6b38585a7c13afea5ced57ebf1e0604aa4468706"
+blink_full_sha = "1158e1a1d312882ff548ca158600b09a6eed059b"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 2
+ds_file = "Model/Chara/C002.nsbmd.z"
+ps2_gig = "13f839f661"
+ps2_name_id = 1
+scenes = 14
+expr0_dir = "left"
+expr0_sha = "31c40b0af3b18e89b8c4824e73e0aaa4333e4aa8"
+expr0_fallback = false
+expr1_dir = "center"
+expr1_sha = "6e01309cfb77a07c962b29fbc559b546acb3909c"
+expr1_fallback = true
+blink_half_sha = "534a98de58c7e8b44564a7dd1339e34255752937"
+blink_full_sha = "24ddebf468e637668d8bae9ef9bfb5165d6d8e24"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 3
+ds_file = "Model/Chara/C003.nsbmd.z"
+ps2_gig = "b456276a80"
+ps2_name_id = 2
+scenes = 3
+expr0_dir = "center"
+expr0_sha = "6e8c924fa714cd26ee046efe833ffb08976a8acd"
+expr0_fallback = true
+expr1_dir = "center"
+expr1_sha = "6e8c924fa714cd26ee046efe833ffb08976a8acd"
+expr1_fallback = true
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 4
+ds_file = "Model/Chara/C004.nsbmd.z"
+ps2_gig = "07bf33aa49"
+ps2_name_id = 29
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "7b850409460363565a668b216790cb8a7d6cd613"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "b26a5a8c9a729679ab8da2b68de6676bdf4e2e87"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 5
+ds_file = "Model/Chara/C005.nsbmd.z"
+ps2_gig = "1c90e19051"
+ps2_name_id = 13
+scenes = 17
+expr0_dir = "left"
+expr0_sha = "831043395742d250f87500b17eadef65ad3411c2"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "0674c128c3e0973e2aa9c66a557433f27c80b5e7"
+expr1_fallback = false
+blink_half_sha = "41754de59e3aaf2ad6e8844a7aab44f4e55a5eaf"
+blink_full_sha = "87be574ccb6d86ceffc0ce4c96640c393ad7c1c5"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 6
+ds_file = "Model/Chara/C006.nsbmd.z"
+ps2_gig = "abb12e8c51"
+ps2_name_id = 14
+scenes = 3
+expr0_dir = "left"
+expr0_sha = "88c388d8c76ac4c8fb11a95697301f3062b745ef"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "7abd8236e5b2e5d7d7e560fa374fb732491d65ad"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 7
+ds_file = "Model/Chara/C007.nsbmd.z"
+ps2_gig = "f381bd9ac1"
+ps2_name_id = 12
+scenes = 8
+expr0_dir = "left"
+expr0_sha = "88355baa2c8da9543588d29a4f7783d00c422be3"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "1cff10efbc5e997717430cc1177b06a6c0aef83c"
+expr1_fallback = false
+blink_half_sha = "7c133487ec749e99135fae80289ac82d9ba3dc50"
+blink_full_sha = "dbd1bb6d31a2e38bd610efc70504a5efb1fc4108"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 8
+ds_file = "Model/Chara/C008.nsbmd.z"
+ps2_gig = "817ce40804"
+ps2_name_id = 11
+scenes = 7
+expr0_dir = "left"
+expr0_sha = "cb56bdb37743bf67a0e626d1e230b666595c8bc1"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "404b6034a32b48dc9318dec897c1d31594d2a25c"
+expr1_fallback = false
+blink_half_sha = "869acbe523d0b2e034fdde3103316b8f85773392"
+blink_full_sha = "4b55d1747a2f3243e02fd537f053671c1a98ec56"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 9
+ds_file = "Model/Chara/C009.nsbmd.z"
+ps2_gig = "aff060eb05"
+ps2_name_id = 30
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "ffff2098e56d67487367d73b456150f58d52ac4d"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "54e01ddb6527ad87883c86904d1d1f8380bb2e90"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 10
+ds_file = "Model/Chara/C010.nsbmd.z"
+ps2_gig = "725ac59f41"
+ps2_name_id = 25
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "b5031b49aaf1b21140ca853feb135792a1a56252"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "f354ea8ec35855ed7312aa6299a8a873aa212aea"
+expr1_fallback = false
+blink_half_sha = "98f58876a941b1bb64b1bd48cde718981090c78e"
+blink_full_sha = "e6261e6c05de2a18a1059b6482d294a18264a854"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 11
+ds_file = "Model/Chara/C011.nsbmd.z"
+ps2_gig = "0a12929872"
+ps2_name_id = 31
+scenes = 3
+expr0_dir = "center"
+expr0_sha = "5da6581b73bfc329bd78af290a732a0cde8aa6db"
+expr0_fallback = true
+expr1_dir = "center"
+expr1_sha = "5da6581b73bfc329bd78af290a732a0cde8aa6db"
+expr1_fallback = true
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 12
+ds_file = "Model/Chara/C012.nsbmd.z"
+ps2_gig = "54d4a2e839"
+ps2_name_id = 17
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "799fb5bc98ce09b2007381b47a4d83bb27a89288"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "11312c8a11129e1870c2c07a4c059451a3424370"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 13
+ds_file = "Model/Chara/C013.nsbmd.z"
+ps2_gig = "68137a7226"
+ps2_name_id = 28
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "483f4bc74639ac9827229ca7612a21c232b1b0cd"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "e7c258f63d1475df40a13b5e0de274321ac1294c"
+expr1_fallback = false
+blink_half_sha = "a4e9e3bf69840a8127352d2aeffb07623ac403f5"
+blink_full_sha = "2599fd11132d54d24bbd52234ad2d7811fff142d"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 14
+ds_file = "Model/Chara/C014.nsbmd.z"
+ps2_gig = "403251a671"
+ps2_name_id = 18
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "0f67cd54eac807ec25eaeea7957901912e8981c2"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "4403c537cfcf79a2aafbf022c3a9a25bb543a9cf"
+expr1_fallback = false
+blink_half_sha = "29ed858e08ff595a1fb356ac56674da80977632f"
+blink_full_sha = "ecf80be34c07b0ffa327ff11a4b647934ac35135"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 15
+ds_file = "Model/Chara/C015.nsbmd.z"
+ps2_gig = "ab74761f98"
+ps2_name_id = 21
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "3bb9b9d1bafea2f9cf470f2e4c4addb99afc4c6d"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "9a5579ca8f350cca9620c8af29d4fe58de0e0928"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 17
+ds_file = "Model/Chara/C017.nsbmd.z"
+ps2_gig = "d62dd82711"
+ps2_name_id = 16
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "9b638a231e55ea9d35cf2d12a47099ee310a292c"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "94793bad6889d3815504356c7a07f7197a0d49f4"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 18
+ds_file = "Model/Chara/C018.nsbmd.z"
+ps2_gig = "1b7e288f15"
+ps2_name_id = 15
+scenes = 1
+expr0_dir = "right"
+expr0_sha = "35e2625a9f6a8d456a10c5854654e22dd158294b"
+expr0_fallback = true
+expr1_dir = "right"
+expr1_sha = "35e2625a9f6a8d456a10c5854654e22dd158294b"
+expr1_fallback = false
+blink_half_sha = "f4301f7130700f631649a436dfe173f17e75620b"
+blink_full_sha = "a8b7cdcad0de4517f430816fd4c4df04e533ccd4"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 19
+ds_file = "Model/Chara/C019.nsbmd.z"
+ps2_gig = "89d0861aa2"
+ps2_name_id = 27
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "c4c1687dcd923dbfddf3bb56fb0437909dc10b33"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "c47f77e60e7527b72f5a2ca1c3caba6f9d97ca37"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 20
+ds_file = "Model/Chara/C020.nsbmd.z"
+ps2_gig = "7b4a7840ee"
+ps2_name_id = 26
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "0188f74190d3725049eef93f0d2f3e377297b60d"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "d0c11c10eb167fd7e20ed01e8acc767083816cd8"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 21
+ds_file = "Model/Chara/C021.nsbmd.z"
+ps2_gig = "be10cd693e"
+ps2_name_id = 22
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "600443372ec32d28e0312aa524e08d8aa4ccf463"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "815cab7c1149110fc99e0b854ea9063b5b4e57dc"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 22
+ds_file = "Model/Chara/C022.nsbmd.z"
+ps2_gig = "008e85ab4e"
+ps2_name_id = 19
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "a1ff50dbac765bff7316c823bdb725ab98c38bd6"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "07b0af5992fe5c0312f86b9835915cbdfd9c9b97"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 23
+ds_file = "Model/Chara/C023.nsbmd.z"
+ps2_gig = "dda4278814"
+ps2_name_id = 4
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "0c60ddfbdf7b4f60b764b7854b0b48bc94c2f269"
+expr0_fallback = false
+expr1_dir = "center"
+expr1_sha = "0e398b89bee024e9c1a5b960495f36b50e4db1c6"
+expr1_fallback = true
+blink_half_sha = "e630bef0187c0304cbecc1d8e6408d63f30218b9"
+blink_full_sha = "b5ea6c7030cc752bd725fdf3d9d531b25bbf1359"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 24
+ds_file = "Model/Chara/C024.nsbmd.z"
+ps2_gig = "3e04910527"
+ps2_name_id = 4
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "0c60ddfbdf7b4f60b764b7854b0b48bc94c2f269"
+expr0_fallback = false
+expr1_dir = "center"
+expr1_sha = "0e398b89bee024e9c1a5b960495f36b50e4db1c6"
+expr1_fallback = true
+blink_half_sha = "e630bef0187c0304cbecc1d8e6408d63f30218b9"
+blink_full_sha = "b5ea6c7030cc752bd725fdf3d9d531b25bbf1359"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 25
+ds_file = "Model/Chara/C025.nsbmd.z"
+ps2_gig = "9410a6d626"
+ps2_name_id = 3
+scenes = 4
+expr0_dir = "center"
+expr0_sha = "4fe9ce0adf62f626c0ce67859a049858b7192b79"
+expr0_fallback = true
+expr1_dir = "right"
+expr1_sha = "a9cf5a5df2dbc5542d9632f456b1e3fbd06aae91"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 26
+ds_file = "Model/Chara/C026.nsbmd.z"
+ps2_gig = "577f8dff7a"
+ps2_name_id = 3
+scenes = 4
+expr0_dir = "center"
+expr0_sha = "4fe9ce0adf62f626c0ce67859a049858b7192b79"
+expr0_fallback = true
+expr1_dir = "right"
+expr1_sha = "a9cf5a5df2dbc5542d9632f456b1e3fbd06aae91"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 27
+ds_file = "Model/Chara/C027.nsbmd.z"
+ps2_gig = "5b67d207e0"
+ps2_name_id = 24
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "feacd350c12e0f0722b05888ecaebe3123699d43"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "39aed0ab680c35d57f1bbbe959db9eac8922cfac"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 28
+ds_file = "Model/Chara/C028.nsbmd.z"
+ps2_gig = "52ee227563"
+ps2_name_id = 23
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "0271bfce7a011867cfd049f6413d8367790c9d05"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "4194c5cd58519bfb2a8be020831a04beddb580fd"
+expr1_fallback = false
+blink_half_sha = "cb41543df79d133d001f6d00defcab478ad2efd2"
+blink_full_sha = "f7ef34fd6b1ea7b9efc033da0f3bec8c8b9bdf8d"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 29
+ds_file = "Model/Chara/C029.nsbmd.z"
+ps2_gig = "a9e6a01d39"
+ps2_name_id = 7
+scenes = 7
+expr0_dir = "left"
+expr0_sha = "a989aeb29c52607adfcd38930a528e90bcbb31db"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "f51d678f1cbe86d3c1c0458a5b910ec1ca366c74"
+expr1_fallback = false
+blink_half_sha = "6b38585a7c13afea5ced57ebf1e0604aa4468706"
+blink_full_sha = "1158e1a1d312882ff548ca158600b09a6eed059b"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 30
+ds_file = "Model/Chara/C030.nsbmd.z"
+ps2_gig = "fef492dd8d"
+ps2_name_id = 9
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "405688acf0fb2353148de28b22761761ed896d01"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "770a9f65917c813c288745018c6ddade52fc417e"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 31
+ds_file = "Model/Chara/C031.nsbmd.z"
+ps2_gig = "3c81bd94c0"
+ps2_name_id = 10
+scenes = 3
+expr0_dir = "left"
+expr0_sha = "e8637b26f45940b4ce63dd491c0c016c87a8c047"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "bbe611f1a9cd26020398f9b22072fa7f0d3e39de"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 32
+ds_file = "Model/Chara/C032.nsbmd.z"
+ps2_gig = "922be706a7"
+ps2_name_id = 6
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "5b7decf03444586e95367fa5bae1d30989024dfc"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "b672c78debb2b8c269a26f428ddd0ffa8f9e0711"
+expr1_fallback = false
+blink_half_sha = "498fc2cc3447bc0ab0655022abd0e681ce2cb7ed"
+blink_full_sha = "b3e9624917a7bf5f4afeb3af8c09afc6dda99062"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 38
+ds_file = "Model/Chara/C038.nsbmd.z"
+ps2_gig = "1cb79b6125"
+ps2_name_id = 32
+scenes = 1
+expr0_dir = "center"
+expr0_sha = "c99b8840eb38a6b4d3f2df03ba189a3a6783f711"
+expr0_fallback = true
+expr1_dir = "center"
+expr1_sha = "c99b8840eb38a6b4d3f2df03ba189a3a6783f711"
+expr1_fallback = true
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 45
+ds_file = "Model/Chara/C045.nsbmd.z"
+ps2_gig = "efeaca0a0e"
+ps2_name_id = 28
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "483f4bc74639ac9827229ca7612a21c232b1b0cd"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "e7c258f63d1475df40a13b5e0de274321ac1294c"
+expr1_fallback = false
+blink_half_sha = "a4e9e3bf69840a8127352d2aeffb07623ac403f5"
+blink_full_sha = "2599fd11132d54d24bbd52234ad2d7811fff142d"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 53
+ds_file = "Model/Chara/C053.nsbmd.z"
+ps2_gig = "a1a275c4d9"
+ps2_name_id = 27
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "c4c1687dcd923dbfddf3bb56fb0437909dc10b33"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "c47f77e60e7527b72f5a2ca1c3caba6f9d97ca37"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 54
+ds_file = "Model/Chara/C054.nsbmd.z"
+ps2_gig = "7b4a7840ee"
+ps2_name_id = 26
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "0188f74190d3725049eef93f0d2f3e377297b60d"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "d0c11c10eb167fd7e20ed01e8acc767083816cd8"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 56
+ds_file = "Model/Chara/C056.nsbmd.z"
+ps2_gig = "c9b800facf"
+ps2_name_id = 20
+scenes = 1
+expr0_dir = "left"
+expr0_sha = "5bb5d77b43f9f39f0f81c9c53fa522a242f179c6"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "e535349c69a745496c5a5bfe49e8637a2f3a63dc"
+expr1_fallback = false
+blink_half_sha = "10dfc8e8e7168c15e5be8d39a4dbc56f17dad5de"
+blink_full_sha = "6d4a0deeecb9eb1da9cedae7a13f788a6f5ce4a9"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 59
+ds_file = "Model/Chara/C059.nsbmd.z"
+ps2_gig = "888109653b"
+ps2_name_id = 24
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "feacd350c12e0f0722b05888ecaebe3123699d43"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "39aed0ab680c35d57f1bbbe959db9eac8922cfac"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 60
+ds_file = "Model/Chara/C060.nsbmd.z"
+ps2_gig = "888109653b"
+ps2_name_id = 24
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "feacd350c12e0f0722b05888ecaebe3123699d43"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "39aed0ab680c35d57f1bbbe959db9eac8922cfac"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 61
+ds_file = "Model/Chara/C061.nsbmd.z"
+ps2_gig = "e776f66e7c"
+ps2_name_id = 24
+scenes = 2
+expr0_dir = "left"
+expr0_sha = "feacd350c12e0f0722b05888ecaebe3123699d43"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "39aed0ab680c35d57f1bbbe959db9eac8922cfac"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 65
+ds_file = "Model/Chara/C065.nsbmd.z"
+ps2_gig = "c067931e66"
+ps2_name_id = 0
+scenes = 19
+expr0_dir = "left"
+expr0_sha = "64eaa7f4f1465af36314dcb124c90b9aa0703e3b"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "d02fc9188fd1b87704a856f53cf2d8cd68213604"
+expr1_fallback = false
+blink_half_sha = "6b38585a7c13afea5ced57ebf1e0604aa4468706"
+blink_full_sha = "1158e1a1d312882ff548ca158600b09a6eed059b"
+source = "export_scenes+y85_rule"
+
+[[face]]
+ds_id = 81
+ds_file = "Model/Chara/C081.nsbmd.z"
+ps2_gig = "dbcffa3f64"
+ps2_name_id = 19
+scenes = 4
+expr0_dir = "left"
+expr0_sha = "a1ff50dbac765bff7316c823bdb725ab98c38bd6"
+expr0_fallback = false
+expr1_dir = "right"
+expr1_sha = "07b0af5992fe5c0312f86b9835915cbdfd9c9b97"
+expr1_fallback = false
+blink_half_sha = ""
+blink_full_sha = ""
+source = "export_scenes+y85_rule"
