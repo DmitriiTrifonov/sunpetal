@@ -300,8 +300,61 @@ struct Ult {
     is_item: bool,
     /// Precomputed rest-pose bone matrices (used by `is_char` when `SUNPETAL_ULT_ANIM` is off or motion is unpaired).
     rest_bones: Vec<[f64; 12]>,
+    /// Static rest-pose GOM hair mesh attached to `head_joint` (У5.12, `SPHR` format).
+    hair: Option<UltHair>,
     /// In the order of drawing (by pass).
     parts: Vec<UltPart>,
+}
+
+/// Static GOM hair mesh (`SPHR`, У5.12) drawn in the character's head bone space.
+struct UltHair {
+    head_joint: u16,
+    tris: Vec<[[f64; 3]; 3]>,
+    colors: Vec<[[u8; 3]; 3]>,
+}
+
+fn hair_enabled() -> bool {
+    !matches!(std::env::var("SUNPETAL_ULT_HAIR").as_deref(), Ok("0") | Ok("false") | Ok("off"))
+}
+
+fn parse_sphr(data: &[u8]) -> Option<UltHair> {
+    if data.len() < 16 || &data[0..4] != b"SPHR" {
+        return None;
+    }
+    let head_joint = u16::from_le_bytes([data[6], data[7]]);
+    let n_verts = u32::from_le_bytes([data[8], data[9], data[10], data[11]]) as usize;
+    let n_tris = u32::from_le_bytes([data[12], data[13], data[14], data[15]]) as usize;
+    let v_end = 16usize.checked_add(n_verts.checked_mul(24)?)?;
+    let t_end = v_end.checked_add(n_tris.checked_mul(6)?)?;
+    if data.len() < t_end {
+        return None;
+    }
+    let mut pos = Vec::with_capacity(n_verts);
+    let mut col = Vec::with_capacity(n_verts);
+    for i in 0..n_verts {
+        let o = 16 + i * 24;
+        let x = f32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]) as f64;
+        let y = f32::from_le_bytes([data[o + 4], data[o + 5], data[o + 6], data[o + 7]]) as f64;
+        let z = f32::from_le_bytes([data[o + 8], data[o + 9], data[o + 10], data[o + 11]]) as f64;
+        let r = (data[o + 20] >> 3).min(31);
+        let g = (data[o + 21] >> 3).min(31);
+        let b = (data[o + 22] >> 3).min(31);
+        pos.push([x, y, z]);
+        col.push([r, g, b]);
+    }
+    let mut tris = Vec::with_capacity(n_tris);
+    let mut colors = Vec::with_capacity(n_tris);
+    for i in 0..n_tris {
+        let o = v_end + i * 6;
+        let a = u16::from_le_bytes([data[o], data[o + 1]]) as usize;
+        let b = u16::from_le_bytes([data[o + 2], data[o + 3]]) as usize;
+        let c = u16::from_le_bytes([data[o + 4], data[o + 5]]) as usize;
+        if a < n_verts && b < n_verts && c < n_verts {
+            tris.push([pos[a], pos[b], pos[c]]);
+            colors.push([col[a], col[b], col[c]]);
+        }
+    }
+    Some(UltHair { head_joint, tris, colors })
 }
 
 /// A material's triangles. Its picture is in the texture pack under `key`; the polygons carry `tex` and `pal`
@@ -438,6 +491,8 @@ pub struct CharBonesSample {
     pub shadow_dist_cm: Option<f64>,
     /// Number of DS `shadow.nsbmd` instances seen in the last frame (KT У5.13).
     pub shadow_count: usize,
+    /// Number of static GOM hair triangles drawn for this character (KT У5.12).
+    pub hair_tris: usize,
 }
 
 /// Head rotation overlay mode selected by `SUNPETAL_ULT_HEAD_ROT` (У5.10).
@@ -901,6 +956,7 @@ impl Ult {
             is_char,
             is_item,
             rest_bones: if is_char { bones } else { Vec::new() },
+            hair: None,
             parts,
         })
     }
@@ -932,8 +988,33 @@ impl Ult {
             for path in std::env::split_paths(&chars) {
                 match Ult::read_models(&path) {
                     Ok(models) => {
-                        let ult: Vec<Ult> = models.iter().filter_map(|m| Ult::new(m, &mut pictures, true, false)).collect();
-                        eprintln!("chars: {} of {} from {} stand for DS characters", ult.len(), models.len(), path.display());
+                        let hair_dir = std::env::var_os("SUNPETAL_ULT_HAIR")
+                            .filter(|v| !v.is_empty() && v != "0" && v != "false" && v != "off")
+                            .map(std::path::PathBuf::from)
+                            .filter(|p| p.is_dir())
+                            .or_else(|| path.parent().map(|p| p.join("hair")).filter(|p| p.is_dir()));
+                        let mut ult: Vec<Ult> = Vec::new();
+                        let mut hair_n = 0usize;
+                        for m in &models {
+                            if let Some(mut u) = Ult::new(m, &mut pictures, true, false) {
+                                if let Some(hd) = &hair_dir {
+                                    let stem = m.name.to_uppercase();
+                                    let cand = hd.join(format!("{}.hair", stem));
+                                    let cand_raw = hd.join(format!("{}.hair", m.name));
+                                    let hp = if cand.exists() { Some(cand) } else { cand_raw.exists().then_some(cand_raw) };
+                                    if let Some(hp) = hp {
+                                        if let Ok(bytes) = std::fs::read(&hp) {
+                                            if let Some(h) = parse_sphr(&bytes) {
+                                                hair_n += 1;
+                                                u.hair = Some(h);
+                                            }
+                                        }
+                                    }
+                                }
+                                ult.push(u);
+                            }
+                        }
+                        eprintln!("chars: {} of {} from {} stand for DS characters (hair: {})", ult.len(), models.len(), path.display(), hair_n);
                         all.extend(ult);
                     }
                     Err(e) => eprintln!("chars: {}: {}", path.display(), e),
@@ -2384,6 +2465,7 @@ impl Nds {
                         equips: Vec::new(),
                         shadow_dist_cm,
                         shadow_count: shadow_centers.len(),
+                        hair_tris: 0,
                     });
                 }
                 #[cfg(not(feature = "debug-tools"))]
@@ -2415,6 +2497,33 @@ impl Nds {
                     }
                 }
                 self.gx.ult[u].parts = parts;
+                if hair_enabled() {
+                    if let Some(hair) = self.gx.ult[u].hair.take() {
+                        let bi = (hair.head_joint as usize).min(clip_bones.len().saturating_sub(1));
+                        let cb = &clip_bones[bi];
+                        let n_tris = hair.tris.len();
+                        self.gx.attr = self.gx.attr & !(0x1F << 16) | (31 << 16);
+                        (self.gx.tex_param, self.gx.pltt_base) = (0, 0);
+                        for (tri, col) in hair.tris.iter().zip(hair.colors.iter()) {
+                            let mut v = [V::default(); 3];
+                            for k in 0..3 {
+                                let q = tri[k];
+                                for i in 0..4 {
+                                    v[k].p[i] = (q[0] * cb[i] + q[1] * cb[4 + i] + q[2] * cb[8 + i] + cb[12 + i]).round() as i32;
+                                }
+                                v[k].c = [col[k][0] as i32, col[k][1] as i32, col[k][2] as i32];
+                            }
+                            self.gx_submit(&v, 3);
+                        }
+                        #[cfg(feature = "debug-tools")]
+                        if let Some(si) = sample_idx {
+                            self.gx.last_char_bones[si].hair_tris = n_tris;
+                        }
+                        #[cfg(not(feature = "debug-tools"))]
+                        let _ = n_tris;
+                        self.gx.ult[u].hair = Some(hair);
+                    }
+                }
                 if let (Some(st), Some((_, root_mv, _))) = (inst.anim.as_ref(), inst.ds_bones) {
                     drawn_chars.insert(
                         st.ch_addr,

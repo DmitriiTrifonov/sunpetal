@@ -1,0 +1,7 @@
+ps2_id	ps2_task	ps2_scene	width	height	frames	fb	qsc	ds_match	verdict	note
+naka10	TvPro_task	R03	128	96	140	8	0	START_TEXMOVIE(tv)	keep_candidate	30 fps IPU; higher quality than compressed DS texmovie
+naka11	pda_movie	R06	256	128	240	8	0	movie_pda52	swap_candidate	256x128 matches DS screen width cleanly
+naka13	lighter_movie	R09	32	64	32	16	26	START_TEXMOVIE(lighter)	keep_ds	tiny 32x64 flame loop; negligible gain over DS
+naka14	exp_movie	R13	128	128	239	16	26	movie_binta/daina/utyuu?	check_match	128x128 explosion loop; DS-side pair needs scene check
+naka18_0	theater_movie_0	R15	320	240	61	8	0	START_TEXMOVIE(theater_0)	swap_candidate	320x240 > DS 256x192; clear visual gain
+naka18_1	theater_movie_1	R15	320	176	240	8	0	START_TEXMOVIE(theater_1)	swap_candidate	320x176 > DS 256x192; clear visual gain

@@ -54,6 +54,8 @@ pub mod selftest;
 pub mod services;
 pub mod ultaudio;
 pub mod ultface;
+pub mod ultlight;
+pub mod ultpost;
 pub mod ultvideo;
 pub use sunpetal_data::nitrofs;
 #[cfg(feature = "debug-tools")]

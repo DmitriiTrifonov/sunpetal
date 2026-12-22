@@ -4463,6 +4463,34 @@ mod tests {
         assert!(smooth_levels.len() > 15, "smooth mode must produce a continuous gradient, got {} levels", smooth_levels.len());
     }
 
+    /// У6.3: PS2 `GetLightMatrix` (0x132370) default directional light (`dir=(0.5, 1.5, 1.0)`,
+    /// `col=(1,1,1)`, `ambient=(0,0,0)`) matches software word for word on Metal GPU at scale 1 and 2
+    /// in both cel (toon) and smooth modes.
+    #[test]
+    fn ps2_default_light_matrix_matches_gpu_and_cpu() {
+        let len = (0.5f32 * 0.5 + 1.5 * 1.5 + 1.0 * 1.0).sqrt();
+        let dir = [0.5 / len, 1.5 / len, 1.0 / len];
+        let mut j = empty_job();
+        j.verts = vec![
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 16.0, sy: 16.0, ix: 16, iy: 16, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 0.0, ny: 1.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 240.0, sy: 16.0, ix: 240, iy: 16, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 1.0, ny: 0.0, nz: 0.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 240.0, sy: 176.0, ix: 240, iy: 176, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: 0.0, ny: 0.0, nz: 1.0 },
+            GxVertex { x: 0, y: 0, z: 0, w: 0x1000, sx: 16.0, sy: 176.0, ix: 16, iy: 176, r: 31.0, g: 31.0, b: 31.0, s: 0.0, t: 0.0, nx: -0.577, ny: -0.577, nz: -0.577 },
+        ];
+        j.polys = vec![GxPoly { first: 0, n: 4, attr: 31 << 16, tex: 0, pal: 0, translucent: false, sortkey: 0, ult: render3d::ULT_POLY_VCOL | render3d::ULT_POLY_LIGHT }];
+        for mode in [1u8, 2u8] {
+            j.ult_light = render3d::UltLight { mode, dir, col: [1.0, 1.0, 1.0], ambient: [0.0, 0.0, 0.0] };
+            both(&j, 1);
+            both(&j, 2);
+        }
+        // Sanity check against `ultlight::ps2_cel_intensity` ordering: +Y > +Z > +X > (-,-,-).
+        let iy = crate::ultlight::ps2_cel_intensity([0.0, 1.0, 0.0], crate::ultlight::PS2_DEFAULT_LIGHT_MATRIX);
+        let iz = crate::ultlight::ps2_cel_intensity([0.0, 0.0, 1.0], crate::ultlight::PS2_DEFAULT_LIGHT_MATRIX);
+        let ix = crate::ultlight::ps2_cel_intensity([1.0, 0.0, 0.0], crate::ultlight::PS2_DEFAULT_LIGHT_MATRIX);
+        let ib = crate::ultlight::ps2_cel_intensity([-0.577, -0.577, -0.577], crate::ultlight::PS2_DEFAULT_LIGHT_MATRIX);
+        assert!(iy > iz && iz > ix && ix > ib && ib == 0.0);
+    }
+
     /// У6.8: GPU anisotropy off (0) preserves bit-exact parity with software; enabled (4x/8x/16x)
     /// filters grazing-angle checkerboards cleanly without errors.
     #[test]

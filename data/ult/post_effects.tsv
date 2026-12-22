@@ -1,0 +1,6 @@
+effect	ps2_func	ps2_scenes	event_id	kind	active_in_game	params
+prev_frame_blend	0x333b00	ALL	-	ps2-only	1	alpha=0x40 (50%), 2xTRXDIR=2 + 6xPRIM 0x355 (31/36 captures)
+fade	fadePrimDisp(0x16cc90)	ALL	-	paired	1	PRIM 0x6 fullscreen quad (34/36 captures); paired with DS FADE_OUT/FADE_IN
+whiteFlush	whiteFlushTask(0x1e15d0)	R11	52	paired	1	R11#8 event 52; paired with DS C11_16 short white FADE_OUT
+npReverse	npReverseTask(0x1e04c0)	R13	59	ps2-only	1	R13#14/15/16 event 59; grey invert tint (DS C13_18 uses FADE_OUT)
+afterimage	afterimageTask(0x1e0710)	R05,R06	-	ps2-code-only	0	slots 4/5 registered but never called in events (dead code)

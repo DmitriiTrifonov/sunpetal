@@ -1210,6 +1210,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn outline_width_matches_ps2_reference_at_scale_2() {
+        // У6.5: at scale 2 (512x384 ~= PS2 640x448), width=0.5 gives k=1 px and width=1.0 gives k=2 px.
+        let (w, h, s) = (24, 16, 2);
+        let mut t = Target {
+            color: vec![0x3FFFF; w * h],
+            alpha: vec![31; w * h],
+            depth: vec![0.5; w * h],
+            id: vec![0; w * h],
+            stencil: vec![],
+            fog: vec![false; w * h],
+            trans: vec![false; w * h],
+            oid: vec![0; w * h],
+            cover: vec![0; w * h],
+        };
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                t.alpha[i] = 31;
+                t.depth[i] = if x < w / 2 { 0.3 } else { 0.7 };
+                t.oid[i] = if x < w / 2 { 1 } else { 2 };
+            }
+        }
+        let l_thin = outline_pass(1.0, 0.5, &t, w, h, s);
+        let l_wide = outline_pass(1.0, 1.0, &t, w, h, s);
+        let row_thin = (0..w).filter(|&x| l_thin[8 * w + x] > 0).count();
+        let row_wide = (0..w).filter(|&x| l_wide[8 * w + x] > 0).count();
+        assert_eq!(row_thin, 1, "width=0.5 at scale 2 draws a 1 px outline");
+        assert_eq!(row_wide, 2, "width=1.0 at scale 2 draws a 2 px outline");
+    }
+
+    #[test]
     fn a_translucent_panel_over_the_scene_dims_the_line_under_it() {
         let (w, h) = (8, 8);
         let mut t = Target {

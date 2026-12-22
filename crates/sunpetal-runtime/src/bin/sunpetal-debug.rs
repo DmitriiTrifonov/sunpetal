@@ -471,7 +471,8 @@ fn command(s: &mut Session, tracker: &Tracker, line: &str) -> Result<Option<Valu
                         "head_err_deg": c.head_angle_err_deg,
                         "equips": equips,
                         "shadow_dist_cm": c.shadow_dist_cm,
-                        "shadow_count": c.shadow_count
+                        "shadow_count": c.shadow_count,
+                        "hair_tris": c.hair_tris
                     })
                 })
                 .collect();
